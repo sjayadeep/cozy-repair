@@ -12,9 +12,13 @@ class RepairScreen extends StatefulWidget {
 
 class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderStateMixin {
   final RepairGameState _state = RepairGameState();
+  final GlobalKey _workbenchKey = GlobalKey();
   late final AnimationController _animController;
   final List<ToastItem> _toasts = [];
   int _toastCounter = 0;
+
+  Offset? _canvasDragTipPos;
+  String? _lastProbedTarget;
 
   @override
   void initState() {
@@ -56,6 +60,8 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
     setState(() {
       _state.reset();
       _toasts.clear();
+      _canvasDragTipPos = null;
+      _lastProbedTarget = null;
     });
   }
 
@@ -111,11 +117,26 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
     }
   }
 
+  void _handleGlobalToolDrag(ToolType tool, Offset globalTipPos, {required bool isDrop}) {
+    final renderObj = _workbenchKey.currentContext?.findRenderObject();
+    if (renderObj is! RenderBox) return;
+    final localPos = renderObj.globalToLocal(globalTipPos);
+    final size = renderObj.size;
+    if (localPos.dx < 0 || localPos.dy < 0 || localPos.dx > size.width || localPos.dy > size.height) {
+      return;
+    }
+    _applyToolAt(tool, localPos, size, isDrop: isDrop);
+  }
+
   void _handleCanvasTap(Offset localPos, Size canvasSize) {
+    _applyToolAt(_state.selectedTool, localPos, canvasSize, isDrop: true);
+  }
+
+  void _applyToolAt(ToolType tool, Offset localPos, Size canvasSize, {required bool isDrop}) {
     final pt = WorkbenchPainter.toLocal(localPos, canvasSize);
 
-    // "Close & Reassemble" pill when open and spring is fixed
-    if (_state.caseOpen && _state.springFixed) {
+    // "Close & Reassemble" pill when open and spring is fixed (on tap/drop)
+    if (isDrop && _state.caseOpen && _state.springFixed) {
       const ry = -RepairGameState.radioHeight / 2;
       if (pt.dx >= -72 && pt.dx <= 72 && pt.dy >= ry - 30 && pt.dy <= ry + 4) {
         HapticFeedback.mediumImpact();
@@ -127,10 +148,10 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
     }
 
     // 1. SCREWDRIVER
-    if (_state.selectedTool == ToolType.screwdriver && !_state.caseOpen) {
+    if (tool == ToolType.screwdriver && !_state.caseOpen) {
       for (int i = 0; i < RepairGameState.screwPositions.length; i++) {
         final s = RepairGameState.screwPositions[i];
-        if ((pt - s).distance < 24) {
+        if ((pt - s).distance < 26) {
           if (!_state.screwsRemoved[i] && !_state.springFixed) {
             HapticFeedback.lightImpact();
             setState(() => _state.screwsRemoved[i] = true);
@@ -153,59 +174,70 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
           }
         }
       }
-      if (_state.allScrewsOut && pt.dx.abs() < 160 && pt.dy.abs() < 100) {
+      if (isDrop && _state.allScrewsOut && pt.dx.abs() < 160 && pt.dy.abs() < 100) {
         HapticFeedback.mediumImpact();
         setState(() => _state.caseOpen = true);
       }
       return;
     }
 
-    // 2. BRUSH (tap or drag)
-    if (_state.selectedTool == ToolType.brush && _state.caseOpen) {
+    // 2. BRUSH (scrub continuously as you drag)
+    if (tool == ToolType.brush && _state.caseOpen) {
       _scrubDust(pt, localPos);
       return;
     }
 
-    // 3. MULTIMETER ($0 Diagnosis)
-    if (_state.selectedTool == ToolType.multimeter && _state.caseOpen) {
+    // 3. MULTIMETER ($0 live probe while dragging or dropping)
+    if (tool == ToolType.multimeter && _state.caseOpen) {
       if ((pt - RepairGameState.springPos).distance < 44) {
-        HapticFeedback.selectionClick();
-        setState(() {
-          if (!_state.springFixed) {
-            _state.meterValue = '0.0 V (OPEN)';
-            _state.meterNote = 'Battery spring disconnected!';
-            _state.meterIsGood = false;
-          } else {
-            _state.meterValue = '3.0 V (OK)';
-            _state.meterNote = 'Power rail connected!';
-            _state.meterIsGood = true;
-          }
-        });
+        if (_lastProbedTarget != 'spring' || isDrop) {
+          _lastProbedTarget = 'spring';
+          HapticFeedback.selectionClick();
+          setState(() {
+            if (!_state.springFixed) {
+              _state.meterValue = '0.0 V (OPEN)';
+              _state.meterNote = 'Battery spring disconnected!';
+              _state.meterIsGood = false;
+            } else {
+              _state.meterValue = '3.0 V (OK)';
+              _state.meterNote = 'Power rail connected!';
+              _state.meterIsGood = true;
+            }
+          });
+        }
       } else if ((pt - RepairGameState.speakerPos).distance < 46) {
-        HapticFeedback.selectionClick();
-        setState(() {
-          _state.meterValue = '8.0 Ω (OK)';
-          _state.meterNote = 'Speaker coil is healthy.';
-          _state.meterIsGood = true;
-        });
+        if (_lastProbedTarget != 'speaker' || isDrop) {
+          _lastProbedTarget = 'speaker';
+          HapticFeedback.selectionClick();
+          setState(() {
+            _state.meterValue = '8.0 Ω (OK)';
+            _state.meterNote = 'Speaker coil is healthy.';
+            _state.meterIsGood = true;
+          });
+        }
       } else if ((pt - RepairGameState.capPos).distance < 30) {
-        HapticFeedback.selectionClick();
-        setState(() {
-          _state.meterValue = '47 µF (OK)';
-          _state.meterNote = 'Capacitor is healthy.';
-          _state.meterIsGood = true;
-        });
+        if (_lastProbedTarget != 'cap' || isDrop) {
+          _lastProbedTarget = 'cap';
+          HapticFeedback.selectionClick();
+          setState(() {
+            _state.meterValue = '47 µF (OK)';
+            _state.meterNote = 'Capacitor is healthy.';
+            _state.meterIsGood = true;
+          });
+        }
+      } else {
+        _lastProbedTarget = null;
       }
       return;
     }
 
     // 4. FIX / SNAP (Tweezers)
-    if (_state.selectedTool == ToolType.tweezers && _state.caseOpen) {
+    if (tool == ToolType.tweezers && _state.caseOpen) {
       if ((pt - RepairGameState.springPos).distance < 44 && !_state.springFixed) {
         HapticFeedback.mediumImpact();
         setState(() => _state.springFixed = true);
         _addToast('Spring Snapped! (\$0)', localPos, const Color(0xFF059669));
-      } else if ((pt - RepairGameState.speakerPos).distance < 46 && !_state.speakerReplaced) {
+      } else if (isDrop && (pt - RepairGameState.speakerPos).distance < 46 && !_state.speakerReplaced) {
         if (_state.budget >= 12) {
           HapticFeedback.heavyImpact();
           setState(() {
@@ -214,7 +246,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
           });
           _addToast('Replaced working speaker (-\$12)', localPos, const Color(0xFFDC2626));
         }
-      } else if ((pt - RepairGameState.capPos).distance < 30 && !_state.capReplaced) {
+      } else if (isDrop && (pt - RepairGameState.capPos).distance < 30 && !_state.capReplaced) {
         if (_state.budget >= 10) {
           HapticFeedback.heavyImpact();
           setState(() {
@@ -469,16 +501,38 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
               );
 
               final workbenchWidget = LayoutBuilder(
+                key: _workbenchKey,
                 builder: (context, box) {
                   final canvasSize = Size(box.maxWidth, box.maxHeight);
                   return Stack(
+                    clipBehavior: Clip.none,
                     children: [
                       GestureDetector(
                         onTapDown: (d) => _handleCanvasTap(d.localPosition, canvasSize),
+                        onPanStart: (d) {
+                          final tip = d.localPosition + const Offset(0, -28);
+                          setState(() => _canvasDragTipPos = tip);
+                          _applyToolAt(_state.selectedTool, tip, canvasSize, isDrop: false);
+                        },
                         onPanUpdate: (d) {
-                          if (_state.selectedTool == ToolType.brush && _state.caseOpen) {
-                            _scrubDust(WorkbenchPainter.toLocal(d.localPosition, canvasSize), d.localPosition);
+                          final tip = d.localPosition + const Offset(0, -28);
+                          setState(() => _canvasDragTipPos = tip);
+                          _applyToolAt(_state.selectedTool, tip, canvasSize, isDrop: false);
+                        },
+                        onPanEnd: (_) {
+                          if (_canvasDragTipPos != null) {
+                            _applyToolAt(_state.selectedTool, _canvasDragTipPos!, canvasSize, isDrop: true);
                           }
+                          setState(() {
+                            _canvasDragTipPos = null;
+                            _lastProbedTarget = null;
+                          });
+                        },
+                        onPanCancel: () {
+                          setState(() {
+                            _canvasDragTipPos = null;
+                            _lastProbedTarget = null;
+                          });
                         },
                         child: CustomPaint(
                           size: canvasSize,
@@ -488,6 +542,16 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                           ),
                         ),
                       ),
+
+                      // Floating Active Tool when dragging on canvas
+                      if (_canvasDragTipPos != null)
+                        Positioned(
+                          left: _canvasDragTipPos!.dx - 26,
+                          top: _canvasDragTipPos!.dy - 50,
+                          child: IgnorePointer(
+                            child: _FloatingTool(tool: _state.selectedTool),
+                          ),
+                        ),
 
                       // Landscape Floating Overlays
                       if (!isPortrait && _state.selectedTool == ToolType.multimeter)
@@ -733,6 +797,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                       children: [
                                         Expanded(
                                           child: _ToolButton(
+                                            tool: ToolType.screwdriver,
                                             emoji: '🪛',
                                             label: 'Screwdriver',
                                             bg: const Color(0xFFE0F2FE),
@@ -741,11 +806,14 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                             active: _state.selectedTool == ToolType.screwdriver,
                                             stacked: true,
                                             onTap: () => _selectTool(ToolType.screwdriver),
+                                            onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: false),
+                                            onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: true),
                                           ),
                                         ),
                                         const SizedBox(width: 6),
                                         Expanded(
                                           child: _ToolButton(
+                                            tool: ToolType.brush,
                                             emoji: '🖌️',
                                             label: 'Brush',
                                             bg: const Color(0xFFFEF3C7),
@@ -754,11 +822,14 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                             active: _state.selectedTool == ToolType.brush,
                                             stacked: true,
                                             onTap: () => _selectTool(ToolType.brush),
+                                            onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: false),
+                                            onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: true),
                                           ),
                                         ),
                                         const SizedBox(width: 6),
                                         Expanded(
                                           child: _ToolButton(
+                                            tool: ToolType.multimeter,
                                             emoji: '📟',
                                             label: 'Multimeter',
                                             bg: const Color(0xFFD1FAE5),
@@ -767,11 +838,14 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                             active: _state.selectedTool == ToolType.multimeter,
                                             stacked: true,
                                             onTap: () => _selectTool(ToolType.multimeter),
+                                            onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: false),
+                                            onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: true),
                                           ),
                                         ),
                                         const SizedBox(width: 6),
                                         Expanded(
                                           child: _ToolButton(
+                                            tool: ToolType.tweezers,
                                             emoji: '🔧',
                                             label: 'Fix / Snap',
                                             bg: const Color(0xFFFFEDD5),
@@ -780,6 +854,8 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                             active: _state.selectedTool == ToolType.tweezers,
                                             stacked: true,
                                             onTap: () => _selectTool(ToolType.tweezers),
+                                            onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: false),
+                                            onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: true),
                                           ),
                                         ),
                                       ],
@@ -794,6 +870,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                   alignment: WrapAlignment.center,
                                   children: [
                                     _ToolButton(
+                                      tool: ToolType.screwdriver,
                                       emoji: '🪛',
                                       label: 'Screwdriver',
                                       bg: const Color(0xFFE0F2FE),
@@ -801,8 +878,11 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                       textColor: const Color(0xFF0C4A6E),
                                       active: _state.selectedTool == ToolType.screwdriver,
                                       onTap: () => _selectTool(ToolType.screwdriver),
+                                      onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: false),
+                                      onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: true),
                                     ),
                                     _ToolButton(
+                                      tool: ToolType.brush,
                                       emoji: '🖌️',
                                       label: 'Brush',
                                       bg: const Color(0xFFFEF3C7),
@@ -810,8 +890,11 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                       textColor: const Color(0xFF78350F),
                                       active: _state.selectedTool == ToolType.brush,
                                       onTap: () => _selectTool(ToolType.brush),
+                                      onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: false),
+                                      onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: true),
                                     ),
                                     _ToolButton(
+                                      tool: ToolType.multimeter,
                                       emoji: '📟',
                                       label: 'Multimeter',
                                       bg: const Color(0xFFD1FAE5),
@@ -819,8 +902,11 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                       textColor: const Color(0xFF064E3B),
                                       active: _state.selectedTool == ToolType.multimeter,
                                       onTap: () => _selectTool(ToolType.multimeter),
+                                      onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: false),
+                                      onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: true),
                                     ),
                                     _ToolButton(
+                                      tool: ToolType.tweezers,
                                       emoji: '🔧',
                                       label: 'Fix / Snap',
                                       bg: const Color(0xFFFFEDD5),
@@ -828,6 +914,8 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                       textColor: const Color(0xFF7C2D12),
                                       active: _state.selectedTool == ToolType.tweezers,
                                       onTap: () => _selectTool(ToolType.tweezers),
+                                      onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: false),
+                                      onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: true),
                                     ),
                                     powerButton,
                                   ],
@@ -886,6 +974,7 @@ class _Pill3D extends StatelessWidget {
 }
 
 class _ToolButton extends StatelessWidget {
+  final ToolType tool;
   final String emoji;
   final String label;
   final Color bg;
@@ -894,8 +983,11 @@ class _ToolButton extends StatelessWidget {
   final bool active;
   final bool stacked;
   final VoidCallback onTap;
+  final ValueChanged<Offset> onDragUpdate;
+  final ValueChanged<Offset> onDragEnd;
 
   const _ToolButton({
+    required this.tool,
     required this.emoji,
     required this.label,
     required this.bg,
@@ -904,12 +996,13 @@ class _ToolButton extends StatelessWidget {
     required this.active,
     this.stacked = false,
     required this.onTap,
+    required this.onDragUpdate,
+    required this.onDragEnd,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
+  Widget _buildButtonBody({bool faded = false}) {
+    return Opacity(
+      opacity: faded ? 0.35 : 1.0,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         transform: Matrix4.translationValues(0, active ? -4 : 0, 0),
@@ -948,6 +1041,82 @@ class _ToolButton extends StatelessWidget {
                   ),
                 ],
               ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Draggable<ToolType>(
+      data: tool,
+      dragAnchorStrategy: pointerDragAnchorStrategy,
+      onDragStarted: onTap,
+      onDragUpdate: (details) => onDragUpdate(details.globalPosition + const Offset(0, -28)),
+      onDragEnd: (details) => onDragEnd(details.offset + const Offset(26, 50)),
+      feedback: Material(
+        color: Colors.transparent,
+        child: Transform.translate(
+          offset: const Offset(-26, -78),
+          child: _FloatingTool(tool: tool),
+        ),
+      ),
+      childWhenDragging: _buildButtonBody(faded: true),
+      child: GestureDetector(
+        onTap: onTap,
+        child: _buildButtonBody(),
+      ),
+    );
+  }
+}
+
+class _FloatingTool extends StatelessWidget {
+  final ToolType tool;
+
+  const _FloatingTool({required this.tool});
+
+  @override
+  Widget build(BuildContext context) {
+    final (emoji, bg, border) = switch (tool) {
+      ToolType.screwdriver => ('🪛', const Color(0xFFE0F2FE), const Color(0xFF0284C7)),
+      ToolType.brush => ('🖌️', const Color(0xFFFEF3C7), const Color(0xFFD97706)),
+      ToolType.multimeter => ('📟', const Color(0xFFD1FAE5), const Color(0xFF059669)),
+      ToolType.tweezers => ('🔧', const Color(0xFFFFEDD5), const Color(0xFFEA580C)),
+    };
+
+    return SizedBox(
+      width: 52,
+      height: 58,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: bg,
+              shape: BoxShape.circle,
+              border: Border.all(color: border, width: 2.5),
+              boxShadow: const [
+                BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 6)),
+              ],
+            ),
+            alignment: Alignment.center,
+            child: Text(emoji, style: const TextStyle(fontSize: 22)),
+          ),
+          const SizedBox(height: 2),
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: border,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2),
+              boxShadow: [
+                BoxShadow(color: border.withValues(alpha: 0.6), blurRadius: 6),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
