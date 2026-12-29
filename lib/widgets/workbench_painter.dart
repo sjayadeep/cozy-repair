@@ -5,14 +5,37 @@ import '../models/repair_state.dart';
 class CuttingMatPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final bgPaint = Paint()..color = const Color(0xFFF4F1EA);
-    canvas.drawRect(Offset.zero & size, bgPaint);
+    final rect = Offset.zero & size;
+    final bgPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          Color(0xFF1D1F45),
+          Color(0xFF1B2B52),
+          Color(0xFF17405A),
+          Color(0xFF184A5E),
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, bgPaint);
+
+    // Soft ambient radial glow behind the workbench center
+    final glowPaint = Paint()
+      ..shader = RadialGradient(
+        center: const Alignment(0, 0.05),
+        radius: 0.75,
+        colors: [
+          const Color(0xFF38BDF8).withValues(alpha: 0.14),
+          Colors.transparent,
+        ],
+      ).createShader(rect);
+    canvas.drawRect(rect, glowPaint);
 
     final minorPaint = Paint()
-      ..color = const Color(0xFFA09B8C).withValues(alpha: 0.15)
+      ..color = const Color(0xFF93C5FD).withValues(alpha: 0.045)
       ..strokeWidth = 1;
     final majorPaint = Paint()
-      ..color = const Color(0xFFA09B8C).withValues(alpha: 0.28)
+      ..color = const Color(0xFF93C5FD).withValues(alpha: 0.09)
       ..strokeWidth = 1.2;
 
     const step = 24.0;

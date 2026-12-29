@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/repair_state.dart';
+import '../widgets/tool_3d_icon.dart';
 import '../widgets/workbench_painter.dart';
 
 class RepairScreen extends StatefulWidget {
@@ -280,10 +281,10 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFFFFFDF8),
+        backgroundColor: const Color(0xFF26234B),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(28),
-          side: const BorderSide(color: Color(0xFFE6DFD1), width: 2),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.20), width: 2),
         ),
         title: Column(
           children: [
@@ -296,7 +297,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
               failed
                   ? 'Breaker Tripped!'
                   : (stars == 3 ? '3-Star Master Tech!' : 'Radio Restored!'),
-              style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF3A332A)),
+              style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white),
               textAlign: TextAlign.center,
             ),
           ],
@@ -311,16 +312,16 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                       ? 'Clean, zero wasted budget, tuned to 104.5 FM, and reassembled!'
                       : 'It works! Replay to hit all 3-Star objectives.'),
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 13, color: Color(0xFF6E6252)),
+              style: const TextStyle(fontSize: 13, color: Color(0xFFCBD5E1)),
             ),
             const SizedBox(height: 12),
             if (!failed)
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF8F5EE),
+                  color: const Color(0xFF1A1838),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE6DFD1)),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -342,10 +343,10 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
         actions: [
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF10B981),
+              backgroundColor: const Color(0xFF289FD4),
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             ),
             onPressed: () {
               Navigator.of(ctx).pop();
@@ -361,7 +362,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
   Widget _checkRow(bool ok, String label) {
     return Row(
       children: [
-        Icon(ok ? Icons.check_circle : Icons.cancel, size: 16, color: ok ? const Color(0xFF059669) : const Color(0xFFD97706)),
+        Icon(ok ? Icons.check_circle : Icons.cancel, size: 16, color: ok ? const Color(0xFF34D399) : const Color(0xFFFBBF24)),
         const SizedBox(width: 6),
         Expanded(
           child: Text(
@@ -369,7 +370,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: ok ? const Color(0xFF065F46) : const Color(0xFFB45309),
+              color: ok ? const Color(0xFFA7F3D0) : const Color(0xFFFDE68A),
             ),
           ),
         ),
@@ -403,11 +404,11 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                             children: [
                               const Text(
                                 'MULTIMETER',
-                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF047857)),
+                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF34D399)),
                               ),
                               Text(
                                 _state.meterNote ?? 'Probe any part (\$0)',
-                                style: const TextStyle(fontSize: 11, color: Color(0xFF6E6252)),
+                                style: const TextStyle(fontSize: 11, color: Color(0xFFCBD5E1)),
                               ),
                             ],
                           ),
@@ -417,7 +418,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                               fontSize: 16,
                               fontWeight: FontWeight.w900,
                               fontFamily: 'monospace',
-                              color: _state.meterIsGood ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                              color: _state.meterIsGood ? const Color(0xFF34D399) : const Color(0xFFFB7185),
                             ),
                           ),
                         ],
@@ -428,7 +429,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                         children: [
                           const Text(
                             'MULTIMETER',
-                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF047857)),
+                            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Color(0xFF34D399)),
                           ),
                           Text(
                             _state.meterValue ?? '0.0 V',
@@ -436,12 +437,12 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                               fontSize: 16,
                               fontWeight: FontWeight.w900,
                               fontFamily: 'monospace',
-                              color: _state.meterIsGood ? const Color(0xFF059669) : const Color(0xFFDC2626),
+                              color: _state.meterIsGood ? const Color(0xFF34D399) : const Color(0xFFFB7185),
                             ),
                           ),
                           Text(
                             _state.meterNote ?? 'Probe any part (\$0)',
-                            style: const TextStyle(fontSize: 11, color: Color(0xFF6E6252)),
+                            style: const TextStyle(fontSize: 11, color: Color(0xFFCBD5E1)),
                           ),
                         ],
                       ),
@@ -460,7 +461,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                         children: [
                           const Text(
                             'AM/FM TUNER',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF5B5143)),
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFE2E8F0)),
                           ),
                           Text(
                             '${_state.frequency.toStringAsFixed(1)} FM',
@@ -468,7 +469,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                               fontSize: 13,
                               fontWeight: FontWeight.w900,
                               fontFamily: 'monospace',
-                              color: Color(0xFF059669),
+                              color: Color(0xFF34D399),
                             ),
                           ),
                         ],
@@ -483,16 +484,17 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                           min: 96.0,
                           max: 108.0,
                           divisions: 24,
-                          activeColor: const Color(0xFF059669),
+                          activeColor: const Color(0xFF34D399),
+                          inactiveColor: Colors.white24,
                           onChanged: _onFrequencyChanged,
                         ),
                       ),
                       const Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('96.0', style: TextStyle(fontSize: 10, color: Color(0xFF8A7E6D))),
-                          Text('Target: 104.5', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFFD97706))),
-                          Text('108.0', style: TextStyle(fontSize: 10, color: Color(0xFF8A7E6D))),
+                          Text('96.0', style: TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
+                          Text('Target: 104.5', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFFFBBF24))),
+                          Text('108.0', style: TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
                         ],
                       ),
                     ],
@@ -605,11 +607,11 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircleAvatar(radius: 4, backgroundColor: Color(0xFF10B981)),
+                    CircleAvatar(radius: 4, backgroundColor: Color(0xFF34D399)),
                     SizedBox(width: 6),
                     Text(
                       'LVL 1: RADIO',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF5B5143)),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
                     ),
                   ],
                 ),
@@ -620,13 +622,13 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('BUDGET ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF8A7E6D))),
+                    const Text('BUDGET ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFC4B5FD))),
                     Text(
                       '\$${_state.budget}',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w900,
-                        color: _state.budget >= 15 ? const Color(0xFF059669) : const Color(0xFFD97706),
+                        color: _state.budget >= 15 ? const Color(0xFF34D399) : const Color(0xFFFBBF24),
                       ),
                     ),
                   ],
@@ -638,7 +640,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('BREAKER ', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF8A7E6D))),
+                    const Text('BREAKER ', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFC4B5FD))),
                     ...List.generate(
                       3,
                       (i) => Opacity(
@@ -652,11 +654,23 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
 
               final retryPill = GestureDetector(
                 onTap: _resetGame,
-                child: _Pill3D(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0xFF3CC0EE), Color(0xFF1976B2)],
+                    ),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1.5),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x40000000), offset: Offset(0, 4), blurRadius: 8),
+                    ],
+                  ),
                   child: const Text(
                     '↺ Retry',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF5B5143)),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
                   ),
                 ),
               );
@@ -668,9 +682,18 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                   width: isPortrait ? double.infinity : null,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF3A332A),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFF26211B), width: 2),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: _state.poweredOn
+                          ? const [Color(0xFF34D399), Color(0xFF059669)]
+                          : const [Color(0xFF38BDF8), Color(0xFF0284C7)],
+                    ),
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1.8),
+                    boxShadow: const [
+                      BoxShadow(color: Color(0x44000000), offset: Offset(0, 4), blurRadius: 8),
+                    ],
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -681,7 +704,13 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                         height: 9,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: _state.poweredOn ? const Color(0xFF34D399) : const Color(0xFFFB7185),
+                          color: _state.poweredOn ? Colors.white : const Color(0xFFFB7185),
+                          boxShadow: [
+                            BoxShadow(
+                              color: (_state.poweredOn ? Colors.white : const Color(0xFFFB7185)).withValues(alpha: 0.8),
+                              blurRadius: 6,
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(width: 7),
@@ -743,17 +772,17 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                       width: isPortrait ? double.infinity : null,
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFFFDF8).withValues(alpha: 0.92),
+                        color: const Color(0xFF28234D).withValues(alpha: 0.78),
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: const Color(0xFFE6DFD1)),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
                       ),
                       child: const Text.rich(
                         TextSpan(
                           children: [
-                            TextSpan(text: 'Grandma: ', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFD97706))),
-                            TextSpan(text: '"Fell behind the radiator! Tune to ', style: TextStyle(color: Color(0xFF5B5143))),
-                            TextSpan(text: '104.5 FM', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF3A332A))),
-                            TextSpan(text: '."', style: TextStyle(color: Color(0xFF5B5143))),
+                            TextSpan(text: 'Grandma: ', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFFBBF24))),
+                            TextSpan(text: '"Fell behind the radiator! Tune to ', style: TextStyle(color: Color(0xFFE2E8F0))),
+                            TextSpan(text: '104.5 FM', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
+                            TextSpan(text: '."', style: TextStyle(color: Color(0xFFE2E8F0))),
                           ],
                         ),
                         style: TextStyle(fontSize: 12),
@@ -925,7 +954,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                         Text(
                           _state.currentHint,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF7A6E5D)),
+                          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFFCBD5E1)),
                         ),
                       ],
                     ),
@@ -960,12 +989,15 @@ class _Pill3D extends StatelessWidget {
     return Container(
       padding: padding,
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFDF8),
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF3E326E), Color(0xFF27214C)],
+        ),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: const Color(0xFFE6DFD1), width: 2),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18), width: 1.5),
         boxShadow: const [
-          BoxShadow(color: Color(0xFFDCD3C1), offset: Offset(0, 4), blurRadius: 0),
-          BoxShadow(color: Color(0x1A3C3223), offset: Offset(0, 8), blurRadius: 14),
+          BoxShadow(color: Color(0x550D0B21), offset: Offset(0, 6), blurRadius: 12),
         ],
       ),
       child: child,
@@ -1001,31 +1033,45 @@ class _ToolButton extends StatelessWidget {
   });
 
   Widget _buildButtonBody({bool faded = false}) {
+    final (topGrad, botGrad) = switch (tool) {
+      ToolType.screwdriver => (const Color(0xFF3B4F8C), const Color(0xFF24305E)),
+      ToolType.brush => (const Color(0xFF5D4670), const Color(0xFF37284B)),
+      ToolType.multimeter => (const Color(0xFF265C68), const Color(0xFF183A47)),
+      ToolType.tweezers => (const Color(0xFF6B3E62), const Color(0xFF3D2242)),
+    };
+
     return Opacity(
       opacity: faded ? 0.35 : 1.0,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         transform: Matrix4.translationValues(0, active ? -4 : 0, 0),
-        padding: EdgeInsets.symmetric(horizontal: stacked ? 4 : 12, vertical: stacked ? 8 : 7),
+        padding: EdgeInsets.symmetric(horizontal: stacked ? 4 : 12, vertical: stacked ? 7 : 7),
         decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: border, width: active ? 2.5 : 1.5),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: active ? [topGrad.withValues(alpha: 1.0), botGrad] : [const Color(0xFF332B5C), const Color(0xFF231D42)],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: active ? border : Colors.white.withValues(alpha: 0.16),
+            width: active ? 2.2 : 1.2,
+          ),
           boxShadow: active
-              ? [const BoxShadow(color: Color(0x26000000), offset: Offset(0, 5), blurRadius: 8)]
-              : null,
+              ? [BoxShadow(color: border.withValues(alpha: 0.35), offset: const Offset(0, 4), blurRadius: 10)]
+              : [const BoxShadow(color: Color(0x33000000), offset: Offset(0, 3), blurRadius: 6)],
         ),
         child: stacked
             ? Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(emoji, style: const TextStyle(fontSize: 18)),
-                  const SizedBox(height: 2),
+                  Tool3DIcon(tool: tool, size: 30),
+                  const SizedBox(height: 3),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Text(
                       label,
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: textColor),
+                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white),
                     ),
                   ),
                 ],
@@ -1033,11 +1079,11 @@ class _ToolButton extends StatelessWidget {
             : Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(emoji, style: const TextStyle(fontSize: 15)),
-                  const SizedBox(width: 5),
+                  Tool3DIcon(tool: tool, size: 22),
+                  const SizedBox(width: 6),
                   Text(
                     label,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: textColor),
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
                   ),
                 ],
               ),
@@ -1052,11 +1098,11 @@ class _ToolButton extends StatelessWidget {
       dragAnchorStrategy: pointerDragAnchorStrategy,
       onDragStarted: onTap,
       onDragUpdate: (details) => onDragUpdate(details.globalPosition + const Offset(0, -28)),
-      onDragEnd: (details) => onDragEnd(details.offset + const Offset(26, 50)),
+      onDragEnd: (details) => onDragEnd(details.offset + const Offset(30, 54)),
       feedback: Material(
         color: Colors.transparent,
         child: Transform.translate(
-          offset: const Offset(-26, -78),
+          offset: const Offset(-30, -82),
           child: _FloatingTool(tool: tool),
         ),
       ),
@@ -1076,48 +1122,11 @@ class _FloatingTool extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (emoji, bg, border) = switch (tool) {
-      ToolType.screwdriver => ('🪛', const Color(0xFFE0F2FE), const Color(0xFF0284C7)),
-      ToolType.brush => ('🖌️', const Color(0xFFFEF3C7), const Color(0xFFD97706)),
-      ToolType.multimeter => ('📟', const Color(0xFFD1FAE5), const Color(0xFF059669)),
-      ToolType.tweezers => ('🔧', const Color(0xFFFFEDD5), const Color(0xFFEA580C)),
-    };
-
-    return SizedBox(
-      width: 52,
-      height: 58,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: bg,
-              shape: BoxShape.circle,
-              border: Border.all(color: border, width: 2.5),
-              boxShadow: const [
-                BoxShadow(color: Color(0x33000000), blurRadius: 10, offset: Offset(0, 6)),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: Text(emoji, style: const TextStyle(fontSize: 22)),
-          ),
-          const SizedBox(height: 2),
-          Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              color: border,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
-              boxShadow: [
-                BoxShadow(color: border.withValues(alpha: 0.6), blurRadius: 6),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return Tool3DIcon(
+      tool: tool,
+      size: 60,
+      angle: -0.35,
+      showTipGlow: true,
     );
   }
 }
