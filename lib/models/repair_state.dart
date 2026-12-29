@@ -137,6 +137,26 @@ class RepairGameState {
     return stars;
   }
 
+  double get repairProgress {
+    double p = 0.0;
+    final removedCount = screwsRemoved.where((r) => r).length;
+    if (caseOpen || springFixed) {
+      p += 0.20;
+    } else {
+      p += (removedCount / 4.0) * 0.16;
+    }
+    final avgClean = dustSpots.fold<double>(0.0, (sum, d) => sum + d.cleanProgress) / dustSpots.length;
+    p += avgClean * 0.20;
+    if (springFixed) p += 0.25;
+    if (poweredOn && springFixed) p += 0.10;
+    if (tunedStation) p += 0.10;
+    if (springFixed && !caseOpen) {
+      final tightened = screwsRemoved.where((r) => !r).length;
+      p += (tightened / 4.0) * 0.15;
+    }
+    return p.clamp(0.0, 1.0);
+  }
+
   String get currentHint {
     if (!caseOpen && !springFixed) {
       return 'Use the Screwdriver to remove the 4 brass screws and open the radio.';

@@ -591,90 +591,78 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                 },
               );
 
-              final starsPill = _Pill3D(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: List.generate(
-                    3,
-                    (i) => Text(
-                      i < stars ? '⭐' : '☆',
-                      style: const TextStyle(fontSize: 16),
-                    ),
-                  ),
-                ),
+              final starBar = _StarProgressBar(
+                progress: _state.repairProgress,
+                stars: stars,
               );
 
               final levelPill = _Pill3D(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 child: const Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircleAvatar(radius: 4, backgroundColor: Color(0xFF34D399)),
-                    SizedBox(width: 6),
+                    Icon(Icons.radio_rounded, size: 14, color: Color(0xFF38BDF8)),
+                    SizedBox(width: 4),
                     Text(
                       'LVL 1: RADIO',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.3, color: Colors.white),
                     ),
                   ],
                 ),
               );
 
-              final budgetPill = _Pill3D(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              final statsCapsule = _Pill3D(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text('BUDGET ', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFC4B5FD))),
+                    const Text('🪙', style: TextStyle(fontSize: 13)),
+                    const SizedBox(width: 3),
                     Text(
                       '\$${_state.budget}',
                       style: TextStyle(
-                        fontSize: 14,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w900,
                         color: _state.budget >= 15 ? const Color(0xFF34D399) : const Color(0xFFFBBF24),
                       ),
                     ),
-                  ],
-                ),
-              );
-
-              final breakerPill = _Pill3D(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('BREAKER ', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFC4B5FD))),
+                    Container(
+                      width: 1.5,
+                      height: 14,
+                      margin: const EdgeInsets.symmetric(horizontal: 7),
+                      color: Colors.white.withValues(alpha: 0.16),
+                    ),
                     ...List.generate(
                       3,
                       (i) => Opacity(
-                        opacity: i < (_state.maxStrikes - _state.strikes) ? 1.0 : 0.25,
-                        child: const Text('⚡', style: TextStyle(fontSize: 15)),
+                        opacity: i < (_state.maxStrikes - _state.strikes) ? 1.0 : 0.22,
+                        child: const Text('⚡', style: TextStyle(fontSize: 13.5)),
                       ),
                     ),
                   ],
                 ),
               );
 
-              final retryPill = GestureDetector(
+              final retryButton = GestureDetector(
                 onTap: _resetGame,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  width: 38,
+                  height: 38,
                   decoration: BoxDecoration(
+                    shape: BoxShape.circle,
                     gradient: const LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xFF3CC0EE), Color(0xFF1976B2)],
+                      colors: [Color(0xFF4DD0FF), Color(0xFF1A84C6)],
                     ),
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1.5),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.8),
                     boxShadow: const [
-                      BoxShadow(color: Color(0x40000000), offset: Offset(0, 4), blurRadius: 8),
+                      BoxShadow(color: Color(0xFF0E4B75), offset: Offset(0, 4), blurRadius: 0),
+                      BoxShadow(color: Color(0x44000000), offset: Offset(0, 7), blurRadius: 10),
                     ],
                   ),
-                  child: const Text(
-                    '↺ Retry',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
-                  ),
+                  alignment: Alignment.center,
+                  child: const Icon(Icons.refresh_rounded, color: Colors.white, size: 20),
                 ),
               );
 
@@ -683,19 +671,24 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 140),
                   width: isPortrait ? double.infinity : null,
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: _state.poweredOn
-                          ? const [Color(0xFF34D399), Color(0xFF059669)]
-                          : const [Color(0xFF38BDF8), Color(0xFF0284C7)],
+                          ? const [Color(0xFF4ADE80), Color(0xFF059669)]
+                          : const [Color(0xFF49C8F7), Color(0xFF197EC2)],
                     ),
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1.8),
-                    boxShadow: const [
-                      BoxShadow(color: Color(0x44000000), offset: Offset(0, 4), blurRadius: 8),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.8),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _state.poweredOn ? const Color(0xFF065F46) : const Color(0xFF0E4B75),
+                        offset: const Offset(0, 4),
+                        blurRadius: 0,
+                      ),
+                      const BoxShadow(color: Color(0x44000000), offset: Offset(0, 8), blurRadius: 12),
                     ],
                   ),
                   child: Row(
@@ -703,23 +696,29 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                     mainAxisSize: isPortrait ? MainAxisSize.max : MainAxisSize.min,
                     children: [
                       Container(
-                        width: 9,
-                        height: 9,
+                        width: 10,
+                        height: 10,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: _state.poweredOn ? Colors.white : const Color(0xFFFB7185),
                           boxShadow: [
                             BoxShadow(
-                              color: (_state.poweredOn ? Colors.white : const Color(0xFFFB7185)).withValues(alpha: 0.8),
-                              blurRadius: 6,
+                              color: (_state.poweredOn ? Colors.white : const Color(0xFFFB7185)).withValues(alpha: 0.9),
+                              blurRadius: 7,
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 7),
+                      const SizedBox(width: 8),
                       Text(
                         _state.poweredOn ? 'Power: ON' : 'Test Power',
-                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white),
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.5,
+                          color: Colors.white,
+                          shadows: [Shadow(color: Colors.black26, offset: Offset(0, 1), blurRadius: 2)],
+                        ),
                       ),
                     ],
                   ),
@@ -729,7 +728,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
               final content = Column(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  // TOP HUD
+                  // TOP GAME HUD
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                     child: isPortrait
@@ -738,59 +737,86 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [starsPill, const SizedBox(width: 6), levelPill],
-                                  ),
-                                  retryPill,
+                                  levelPill,
+                                  statsCapsule,
+                                  retryButton,
                                 ],
                               ),
-                              const SizedBox(height: 6),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [budgetPill, breakerPill],
-                              ),
+                              const SizedBox(height: 8),
+                              starBar,
                             ],
                           )
                         : Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
+                              levelPill,
+                              SizedBox(width: 220, child: starBar),
                               Row(
                                 mainAxisSize: MainAxisSize.min,
-                                children: [starsPill, const SizedBox(width: 8), levelPill],
-                              ),
-                              budgetPill,
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [breakerPill, const SizedBox(width: 8), retryPill],
+                                children: [statsCapsule, const SizedBox(width: 10), retryButton],
                               ),
                             ],
                           ),
                   ),
 
-                  // GRANDMA'S NOTE
+                  // GRANDMA CHARACTER SPEECH BUBBLE
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Container(
-                      width: isPortrait ? double.infinity : null,
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF28234D).withValues(alpha: 0.78),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
-                      ),
-                      child: const Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(text: 'Grandma: ', style: TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFFBBF24))),
-                            TextSpan(text: '"Fell behind the radiator! Tune to ', style: TextStyle(color: Color(0xFFE2E8F0))),
-                            TextSpan(text: '104.5 FM', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.white)),
-                            TextSpan(text: '."', style: TextStyle(color: Color(0xFFE2E8F0))),
-                          ],
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xFFFDE68A), Color(0xFFD97706)],
+                            ),
+                            border: Border.all(color: Colors.white.withValues(alpha: 0.5), width: 1.8),
+                            boxShadow: const [
+                              BoxShadow(color: Color(0xFF92400E), offset: Offset(0, 3), blurRadius: 0),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: const Text('👵', style: TextStyle(fontSize: 18)),
                         ),
-                        style: TextStyle(fontSize: 12),
-                        textAlign: TextAlign.center,
-                      ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Color(0xFF392E66), Color(0xFF28214B)],
+                              ),
+                              borderRadius: const BorderRadius.only(
+                                topLeft: Radius.circular(6),
+                                topRight: Radius.circular(18),
+                                bottomLeft: Radius.circular(18),
+                                bottomRight: Radius.circular(18),
+                              ),
+                              border: Border.all(color: Colors.white.withValues(alpha: 0.18), width: 1.4),
+                              boxShadow: const [
+                                BoxShadow(color: Color(0x33000000), offset: Offset(0, 4), blurRadius: 8),
+                              ],
+                            ),
+                            child: const Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(text: '"Fell behind the radiator! Tune to ', style: TextStyle(color: Color(0xFFE2E8F0))),
+                                  TextSpan(text: '104.5 FM', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFFBBF24))),
+                                  TextSpan(text: '!"', style: TextStyle(color: Color(0xFFE2E8F0))),
+                                ],
+                              ),
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
 
@@ -976,6 +1002,117 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
   }
 }
 
+class _StarProgressBar extends StatelessWidget {
+  final double progress;
+  final int stars;
+
+  const _StarProgressBar({required this.progress, required this.stars});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: const Color(0xFF191638),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16), width: 1.5),
+        boxShadow: const [
+          BoxShadow(color: Color(0x44000000), offset: Offset(0, 3), blurRadius: 6),
+        ],
+      ),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final w = box.maxWidth;
+          return Stack(
+            alignment: Alignment.centerLeft,
+            children: [
+              // Track background
+              Container(
+                height: 12,
+                width: w,
+                decoration: BoxDecoration(
+                  color: const Color(0xFF282352),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              // Glossy Amber-Gold Fill
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                height: 12,
+                width: (w * progress).clamp(12.0, w),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFD97706)],
+                  ),
+                  borderRadius: BorderRadius.circular(999),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFF59E0B).withValues(alpha: 0.55),
+                      blurRadius: 8,
+                    ),
+                  ],
+                ),
+              ),
+              // 3 Star Milestones along the bar
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const SizedBox(width: 2),
+                  _starMilestone(stars >= 1),
+                  _starMilestone(stars >= 2),
+                  _starMilestone(stars >= 3),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _starMilestone(bool earned) {
+    return AnimatedScale(
+      scale: earned ? 1.2 : 1.0,
+      duration: const Duration(milliseconds: 220),
+      child: Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: earned
+                ? const [Color(0xFFFEF08A), Color(0xFFF59E0B)]
+                : const [Color(0xFF3E326E), Color(0xFF25204A)],
+          ),
+          border: Border.all(
+            color: earned ? Colors.white : Colors.white.withValues(alpha: 0.22),
+            width: 1.5,
+          ),
+          boxShadow: earned
+              ? [BoxShadow(color: const Color(0xFFFBBF24).withValues(alpha: 0.7), blurRadius: 8)]
+              : null,
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          earned ? '★' : '☆',
+          style: TextStyle(
+            fontSize: 12,
+            height: 1.1,
+            color: earned ? const Color(0xFF78350F) : Colors.white.withValues(alpha: 0.45),
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Pill3D extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -995,12 +1132,13 @@ class _Pill3D extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF3E326E), Color(0xFF27214C)],
+          colors: [Color(0xFF423577), Color(0xFF28214F)],
         ),
         borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18), width: 1.5),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.20), width: 1.6),
         boxShadow: const [
-          BoxShadow(color: Color(0x550D0B21), offset: Offset(0, 6), blurRadius: 12),
+          BoxShadow(color: Color(0xFF161233), offset: Offset(0, 4), blurRadius: 0),
+          BoxShadow(color: Color(0x44000000), offset: Offset(0, 8), blurRadius: 12),
         ],
       ),
       child: child,
@@ -1036,11 +1174,11 @@ class _ToolButton extends StatelessWidget {
   });
 
   Widget _buildButtonBody({bool faded = false}) {
-    final (topGrad, botGrad) = switch (tool) {
-      ToolType.screwdriver => (const Color(0xFF3B4F8C), const Color(0xFF24305E)),
-      ToolType.brush => (const Color(0xFF5D4670), const Color(0xFF37284B)),
-      ToolType.multimeter => (const Color(0xFF265C68), const Color(0xFF183A47)),
-      ToolType.tweezers => (const Color(0xFF6B3E62), const Color(0xFF3D2242)),
+    final (topGrad, botGrad, lipColor) = switch (tool) {
+      ToolType.screwdriver => (const Color(0xFF4566B8), const Color(0xFF273B7A), const Color(0xFF16234D)),
+      ToolType.brush => (const Color(0xFF7B5394), const Color(0xFF492E63), const Color(0xFF2B193D)),
+      ToolType.multimeter => (const Color(0xFF2A7A88), const Color(0xFF194B57), const Color(0xFF0D2B33)),
+      ToolType.tweezers => (const Color(0xFF8C497B), const Color(0xFF52284D), const Color(0xFF311530)),
     };
 
     return Opacity(
@@ -1053,16 +1191,22 @@ class _ToolButton extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: active ? [topGrad.withValues(alpha: 1.0), botGrad] : [const Color(0xFF332B5C), const Color(0xFF231D42)],
+            colors: active ? [topGrad, botGrad] : [const Color(0xFF3A3168), const Color(0xFF241E46)],
           ),
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: active ? border : Colors.white.withValues(alpha: 0.16),
-            width: active ? 2.2 : 1.2,
+            color: active ? border : Colors.white.withValues(alpha: 0.22),
+            width: active ? 2.2 : 1.4,
           ),
-          boxShadow: active
-              ? [BoxShadow(color: border.withValues(alpha: 0.35), offset: const Offset(0, 4), blurRadius: 10)]
-              : [const BoxShadow(color: Color(0x33000000), offset: Offset(0, 3), blurRadius: 6)],
+          boxShadow: [
+            BoxShadow(
+              color: active ? lipColor : const Color(0xFF161233),
+              offset: const Offset(0, 4),
+              blurRadius: 0,
+            ),
+            if (active)
+              BoxShadow(color: border.withValues(alpha: 0.45), offset: const Offset(0, 6), blurRadius: 12),
+          ],
         ),
         child: stacked
             ? Column(
