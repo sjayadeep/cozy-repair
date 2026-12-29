@@ -39,15 +39,27 @@ class WorkbenchPainter extends CustomPainter {
     required this.pulseValue,
   });
 
+  static bool isPortrait(Size size) => size.height > size.width * 0.95;
+
   static double computeScale(Size size) {
-    return min(1.0, min((size.width - 28) / 480.0, (size.height - 28) / 290.0));
+    if (isPortrait(size)) {
+      return min(1.05, min((size.width - 20) / 380.0, (size.height - 20) / 340.0));
+    }
+    return min(1.0, min((size.width - 28) / 490.0, (size.height - 28) / 290.0));
+  }
+
+  static Offset radioCenterOffset(Size size) {
+    return isPortrait(size)
+        ? Offset(size.width / 2, size.height / 2 + 24)
+        : Offset(size.width / 2 + 26, size.height / 2 - 6);
   }
 
   static Offset toLocal(Offset tapPos, Size size) {
     final scale = computeScale(size);
+    final center = radioCenterOffset(size);
     return Offset(
-      (tapPos.dx - size.width / 2) / scale,
-      (tapPos.dy - (size.height / 2 - 6)) / scale,
+      (tapPos.dx - center.dx) / scale,
+      (tapPos.dy - center.dy) / scale,
     );
   }
 
@@ -115,13 +127,16 @@ class WorkbenchPainter extends CustomPainter {
     final shakeX = state.shakeTicks > 0 ? (Random().nextDouble() - 0.5) * 8 : 0.0;
     final shakeY = state.shakeTicks > 0 ? (Random().nextDouble() - 0.5) * 8 : 0.0;
 
+    final center = radioCenterOffset(size);
+    final portrait = isPortrait(size);
+
     canvas.save();
-    canvas.translate(size.width / 2 + shakeX, size.height / 2 - 6 + shakeY);
+    canvas.translate(center.dx + shakeX, center.dy + shakeY);
     final scale = computeScale(size);
     canvas.scale(scale, scale);
 
-    // 1. Screw Tray (top-left prop)
-    const trayPos = Offset(-248, -86);
+    // 1. Screw Tray (above radio in portrait, to the left in landscape)
+    final trayPos = portrait ? const Offset(-126, -154) : const Offset(-236, -86);
     canvas.drawOval(
       Rect.fromCenter(center: trayPos + const Offset(3, 7), width: 64, height: 44),
       Paint()..color = const Color(0xFF3C3020).withValues(alpha: 0.12),

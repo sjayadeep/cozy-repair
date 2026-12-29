@@ -1,3 +1,4 @@
+import 'dart:ui' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cozy_repair/main.dart';
 import 'package:cozy_repair/models/repair_state.dart';
@@ -19,6 +20,17 @@ void main() {
     await tester.pump();
     expect(find.text('⚡ SHORT! Loose spring!'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1200));
+  });
+
+  testWidgets('CozyRepairApp renders cleanly in mobile portrait (390x844)', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(const CozyRepairApp());
+    expect(find.text('LVL 1: RADIO'), findsOneWidget);
+    expect(find.text('Test Power'), findsOneWidget);
+    expect(find.text('Screwdriver'), findsOneWidget);
   });
 
   test('RepairGameState calculates 1, 2, and 3 stars accurately', () {
