@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../models/repair_levels.dart';
 import '../models/repair_state.dart';
+import '../services/radio_audio.dart';
 import '../widgets/tool_3d_icon.dart';
 import '../widgets/workbench_painter.dart';
 
@@ -13,6 +15,7 @@ class RepairScreen extends StatefulWidget {
 
 class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderStateMixin {
   final RepairGameState _state = RepairGameState();
+  final RadioAudioService _radioAudio = RadioAudioService();
   final GlobalKey _workbenchKey = GlobalKey();
   late final AnimationController _animController;
   final List<ToastItem> _toasts = [];
@@ -20,6 +23,10 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
 
   Offset? _canvasDragTipPos;
   String? _lastProbedTarget;
+  Offset? _wireDragStart;
+  Offset? _wireDragCurrent;
+  String? _wireDragFaultKey;
+  bool _drawerOpen = false;
 
   @override
   void initState() {
@@ -29,7 +36,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
       duration: const Duration(seconds: 2),
     )..addListener(() {
         if (!mounted) return;
-        if (_state.particles.isNotEmpty || _state.shakeTicks > 0 || (_state.caseOpen && !_state.springFixed)) {
+        if (_state.particles.isNotEmpty || _state.shakeTicks > 0 || (_state.caseOpen && !_state.allFaultsFixed)) {
           _state.stepParticles();
           setState(() {});
         }
@@ -39,8 +46,21 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
 
   @override
   void dispose() {
+    _radioAudio.dispose();
     _animController.dispose();
     super.dispose();
+  }
+
+  void _syncRadioAudio() {
+    final level = _state.level;
+    _radioAudio.update(
+      poweredOn: _state.poweredOn && level.hasAudio,
+      springFixed: _state.allFaultsFixed,
+      frequency: _state.frequency,
+      tunedStation: _state.tunedStation,
+      targetDial: level.targetDial,
+      dialSpan: level.maxDial - level.minDial,
+    );
   }
 
   void _addToast(String text, Offset pos, Color color) {
@@ -56,14 +76,19 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
     });
   }
 
-  void _resetGame() {
+  void _resetGame({int? levelIndex}) {
     HapticFeedback.selectionClick();
     setState(() {
-      _state.reset();
+      _state.reset(levelIndex: levelIndex);
       _toasts.clear();
       _canvasDragTipPos = null;
       _lastProbedTarget = null;
+      _wireDragStart = null;
+      _wireDragCurrent = null;
+      _wireDragFaultKey = null;
+      _drawerOpen = false;
     });
+    _syncRadioAudio();
   }
 
   void _selectTool(ToolType tool) {
@@ -74,13 +99,16 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
   }
 
   void _togglePower(Offset globalBtnCenter) {
-    if (!_state.springFixed) {
+    if (!_state.allFaultsFixed) {
       HapticFeedback.heavyImpact();
       setState(() {
         _state.strikes++;
         _state.shakeTicks = 18;
       });
-      _addToast('⚡ SHORT! Loose spring!', const Offset(180, 120), const Color(0xFFDC2626));
+      final faultMsg = !_state.springFixed
+          ? '⚡ SHORT! Loose spring!'
+          : (!(_state.secondFaultFixed) ? '⚡ SHORT! ${_state.level.secondFaultName}!' : '⚡ SHORT! ${_state.level.thirdFaultName}!');
+      _addToast(faultMsg, const Offset(180, 120), const Color(0xFFDC2626));
       if (_state.isBreakerTripped) {
         _showResultDialog(failed: true);
       }
@@ -91,23 +119,25 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
     setState(() {
       _state.poweredOn = !_state.poweredOn;
     });
+    _syncRadioAudio();
   }
 
   void _onFrequencyChanged(double val) {
     setState(() {
       _state.frequency = val;
-      if ((val - 104.5).abs() <= 0.1 && !_state.tunedStation) {
+      if (_state.level.isDialLocked(val) && !_state.tunedStation) {
         _state.tunedStation = true;
         HapticFeedback.mediumImpact();
-        _addToast('🎵 104.5 FM Locked!', const Offset(200, 140), const Color(0xFF059669));
+        _addToast('🎵 ${_state.level.targetHighlight} Locked!', const Offset(200, 140), const Color(0xFF059669));
       }
     });
+    _syncRadioAudio();
     _checkCompletion();
   }
 
   void _checkCompletion() {
     if (_state.completed) return;
-    if (_state.springFixed && _state.poweredOn && _state.tunedStation && !_state.caseOpen && _state.allScrewsIn) {
+    if (_state.allFaultsFixed && _state.poweredOn && _state.tunedStation && !_state.caseOpen && _state.allScrewsIn) {
       _state.completed = true;
       HapticFeedback.heavyImpact();
       _state.spawnConfetti();
@@ -136,9 +166,9 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
   void _applyToolAt(ToolType tool, Offset localPos, Size canvasSize, {required bool isDrop}) {
     final pt = WorkbenchPainter.toLocal(localPos, canvasSize);
 
-    // "Close & Reassemble" pill when open and spring is fixed (on tap/drop)
-    if (isDrop && _state.caseOpen && _state.springFixed) {
-      const ry = -RepairGameState.radioHeight / 2;
+    // "Close & Reassemble" pill when open and all faults are fixed (on tap/drop)
+    if (isDrop && _state.caseOpen && _state.allFaultsFixed) {
+      final ry = -_state.level.bodySize.height / 2;
       if (pt.dx >= -72 && pt.dx <= 72 && pt.dy >= ry - 30 && pt.dy <= ry + 4) {
         HapticFeedback.mediumImpact();
         setState(() => _state.caseOpen = false);
@@ -150,10 +180,11 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
 
     // 1. SCREWDRIVER
     if (tool == ToolType.screwdriver && !_state.caseOpen) {
-      for (int i = 0; i < RepairGameState.screwPositions.length; i++) {
-        final s = RepairGameState.screwPositions[i];
+      final screws = _state.level.screwPositions;
+      for (int i = 0; i < screws.length; i++) {
+        final s = screws[i];
         if ((pt - s).distance < 26) {
-          if (!_state.screwsRemoved[i] && !_state.springFixed) {
+          if (!_state.screwsRemoved[i] && !_state.allFaultsFixed) {
             HapticFeedback.lightImpact();
             setState(() => _state.screwsRemoved[i] = true);
             _addToast('Screw removed', localPos, const Color(0xFF0284C7));
@@ -166,7 +197,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
               });
             }
             return;
-          } else if (_state.screwsRemoved[i] && _state.springFixed) {
+          } else if (_state.screwsRemoved[i] && _state.allFaultsFixed) {
             HapticFeedback.lightImpact();
             setState(() => _state.screwsRemoved[i] = false);
             _addToast('Screw tightened!', localPos, const Color(0xFF059669));
@@ -190,39 +221,72 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
 
     // 3. MULTIMETER ($0 live probe while dragging or dropping)
     if (tool == ToolType.multimeter && _state.caseOpen) {
-      if ((pt - RepairGameState.springPos).distance < 44) {
-        if (_lastProbedTarget != 'spring' || isDrop) {
-          _lastProbedTarget = 'spring';
+      final level = _state.level;
+      if ((pt - level.faultPos).distance < 40) {
+        if (_lastProbedTarget != 'fault' || isDrop) {
+          _lastProbedTarget = 'fault';
           HapticFeedback.selectionClick();
           setState(() {
             if (!_state.springFixed) {
-              _state.meterValue = '0.0 V (OPEN)';
-              _state.meterNote = 'Battery spring disconnected!';
+              _state.meterValue = level.faultBrokenReading;
+              _state.meterNote = level.faultBrokenNote;
               _state.meterIsGood = false;
             } else {
-              _state.meterValue = '3.0 V (OK)';
-              _state.meterNote = 'Power rail connected!';
+              _state.meterValue = level.faultFixedReading;
+              _state.meterNote = level.faultFixedNote;
               _state.meterIsGood = true;
             }
           });
         }
-      } else if ((pt - RepairGameState.speakerPos).distance < 46) {
-        if (_lastProbedTarget != 'speaker' || isDrop) {
-          _lastProbedTarget = 'speaker';
+      } else if (level.hasSecondFault && (pt - level.secondFaultPos!).distance < 36) {
+        if (_lastProbedTarget != 'fault2' || isDrop) {
+          _lastProbedTarget = 'fault2';
           HapticFeedback.selectionClick();
           setState(() {
-            _state.meterValue = '8.0 Ω (OK)';
-            _state.meterNote = 'Speaker coil is healthy.';
+            if (!_state.secondFaultFixed) {
+              _state.meterValue = level.secondFaultBrokenReading ?? 'FAULT';
+              _state.meterNote = level.secondFaultBrokenNote ?? 'Faulty part!';
+              _state.meterIsGood = false;
+            } else {
+              _state.meterValue = level.secondFaultFixedReading ?? 'OK';
+              _state.meterNote = '${level.secondFaultName} working!';
+              _state.meterIsGood = true;
+            }
+          });
+        }
+      } else if (level.hasThirdFault && (pt - level.thirdFaultPos!).distance < 34) {
+        if (_lastProbedTarget != 'fault3' || isDrop) {
+          _lastProbedTarget = 'fault3';
+          HapticFeedback.selectionClick();
+          setState(() {
+            if (!_state.thirdFaultFixed) {
+              _state.meterValue = level.thirdFaultBrokenReading ?? 'FAULT';
+              _state.meterNote = level.thirdFaultBrokenNote ?? 'Faulty part!';
+              _state.meterIsGood = false;
+            } else {
+              _state.meterValue = level.thirdFaultFixedReading ?? 'OK';
+              _state.meterNote = '${level.thirdFaultName} working!';
+              _state.meterIsGood = true;
+            }
+          });
+        }
+      } else if ((pt - level.part1Pos).distance < 42) {
+        if (_lastProbedTarget != 'part1' || isDrop) {
+          _lastProbedTarget = 'part1';
+          HapticFeedback.selectionClick();
+          setState(() {
+            _state.meterValue = level.part1Reading;
+            _state.meterNote = '${level.part1Name} is healthy.';
             _state.meterIsGood = true;
           });
         }
-      } else if ((pt - RepairGameState.capPos).distance < 30) {
-        if (_lastProbedTarget != 'cap' || isDrop) {
-          _lastProbedTarget = 'cap';
+      } else if ((pt - level.part2Pos).distance < 34) {
+        if (_lastProbedTarget != 'part2' || isDrop) {
+          _lastProbedTarget = 'part2';
           HapticFeedback.selectionClick();
           setState(() {
-            _state.meterValue = '47 µF (OK)';
-            _state.meterNote = 'Capacitor is healthy.';
+            _state.meterValue = level.part2Reading;
+            _state.meterNote = '${level.part2Name} is healthy.';
             _state.meterIsGood = true;
           });
         }
@@ -234,29 +298,189 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
 
     // 4. FIX / SNAP (Tweezers)
     if (tool == ToolType.tweezers && _state.caseOpen) {
-      if ((pt - RepairGameState.springPos).distance < 44 && !_state.springFixed) {
-        HapticFeedback.mediumImpact();
-        setState(() => _state.springFixed = true);
-        _addToast('Spring Snapped! (\$0)', localPos, const Color(0xFF059669));
-      } else if (isDrop && (pt - RepairGameState.speakerPos).distance < 46 && !_state.speakerReplaced) {
+      final level = _state.level;
+      if ((pt - level.faultPos).distance < 40 && !_state.springFixed) {
+        if (level.faultDrawerPart != null) {
+          _addToast('Grab ${level.faultDrawerPart!.label} from Parts Drawer!', localPos, const Color(0xFFF59E0B));
+        } else {
+          HapticFeedback.mediumImpact();
+          setState(() => _state.springFixed = true);
+          _addToast(level.faultFixToast, localPos, const Color(0xFF059669));
+        }
+      } else if (level.hasSecondFault && (pt - level.secondFaultPos!).distance < 36 && !_state.secondFaultFixed) {
+        if (level.secondFaultDrawerPart != null) {
+          _addToast('Grab ${level.secondFaultDrawerPart!.label} from Parts Drawer!', localPos, const Color(0xFFF59E0B));
+        } else {
+          final cost = level.secondFaultCost;
+          if (_state.budget >= cost) {
+            HapticFeedback.mediumImpact();
+            setState(() {
+              _state.budget -= cost;
+              _state.secondFaultFixed = true;
+            });
+            _addToast(level.secondFaultFixToast ?? 'Fixed!', localPos, const Color(0xFF059669));
+          } else {
+            _addToast('Not enough budget (\$$cost)!', localPos, const Color(0xFFDC2626));
+          }
+        }
+      } else if (level.hasThirdFault && (pt - level.thirdFaultPos!).distance < 34 && !_state.thirdFaultFixed) {
+        if (level.thirdFaultDrawerPart != null) {
+          _addToast('Grab ${level.thirdFaultDrawerPart!.label} from Parts Drawer!', localPos, const Color(0xFFF59E0B));
+        } else {
+          final cost = level.thirdFaultCost;
+          if (_state.budget >= cost) {
+            HapticFeedback.mediumImpact();
+            setState(() {
+              _state.budget -= cost;
+              _state.thirdFaultFixed = true;
+            });
+            _addToast(level.thirdFaultFixToast ?? 'Fixed!', localPos, const Color(0xFF059669));
+          } else {
+            _addToast('Not enough budget (\$$cost)!', localPos, const Color(0xFFDC2626));
+          }
+        }
+      } else if (isDrop && (pt - level.part1Pos).distance < 42 && !_state.speakerReplaced) {
         if (_state.budget >= 12) {
           HapticFeedback.heavyImpact();
           setState(() {
             _state.budget -= 12;
             _state.speakerReplaced = true;
           });
-          _addToast('Replaced working speaker (-\$12)', localPos, const Color(0xFFDC2626));
+          _addToast('Replaced working ${level.part1Name.toLowerCase()} (-\$12)', localPos, const Color(0xFFDC2626));
         }
-      } else if (isDrop && (pt - RepairGameState.capPos).distance < 30 && !_state.capReplaced) {
+      } else if (isDrop && (pt - level.part2Pos).distance < 34 && !_state.capReplaced) {
         if (_state.budget >= 10) {
           HapticFeedback.heavyImpact();
           setState(() {
             _state.budget -= 10;
             _state.capReplaced = true;
           });
-          _addToast('Replaced working capacitor (-\$10)', localPos, const Color(0xFFDC2626));
+          _addToast('Replaced working ${level.part2Name.toLowerCase()} (-\$10)', localPos, const Color(0xFFDC2626));
         }
       }
+    }
+  }
+
+  bool _tryStartWireDrag(Offset localPos, Size canvasSize) {
+    if (!_state.caseOpen) return false;
+    final pt = WorkbenchPainter.toLocal(localPos, canvasSize);
+    final level = _state.level;
+    if (!_state.springFixed && level.faultDrawerPart == null && (pt - level.faultPos).distance < 38) {
+      setState(() {
+        _wireDragStart = level.faultPos;
+        _wireDragCurrent = pt;
+        _wireDragFaultKey = 'fault1';
+      });
+      return true;
+    }
+    if (level.hasSecondFault && !_state.secondFaultFixed && level.secondFaultDrawerPart == null && (pt - level.secondFaultPos!).distance < 36) {
+      setState(() {
+        _wireDragStart = level.secondFaultPos;
+        _wireDragCurrent = pt;
+        _wireDragFaultKey = 'fault2';
+      });
+      return true;
+    }
+    if (level.hasThirdFault && !_state.thirdFaultFixed && level.thirdFaultDrawerPart == null && (pt - level.thirdFaultPos!).distance < 36) {
+      setState(() {
+        _wireDragStart = level.thirdFaultPos;
+        _wireDragCurrent = pt;
+        _wireDragFaultKey = 'fault3';
+      });
+      return true;
+    }
+    return false;
+  }
+
+  void _finishWireDrag(Offset localPos) {
+    if (_wireDragStart != null && _wireDragCurrent != null) {
+      final target = _wireDragStart! + const Offset(16, 0);
+      if ((_wireDragCurrent! - target).distance < 34) {
+        final level = _state.level;
+        HapticFeedback.mediumImpact();
+        setState(() {
+          if (_wireDragFaultKey == 'fault1') {
+            _state.springFixed = true;
+            _addToast(level.faultFixToast, localPos, const Color(0xFF059669));
+          } else if (_wireDragFaultKey == 'fault2') {
+            _state.secondFaultFixed = true;
+            _addToast(level.secondFaultFixToast ?? 'Wire Connected!', localPos, const Color(0xFF059669));
+          } else if (_wireDragFaultKey == 'fault3') {
+            _state.thirdFaultFixed = true;
+            _addToast(level.thirdFaultFixToast ?? 'Wire Connected!', localPos, const Color(0xFF059669));
+          }
+        });
+      }
+    }
+    setState(() {
+      _wireDragStart = null;
+      _wireDragCurrent = null;
+      _wireDragFaultKey = null;
+      _drawerOpen = false;
+    });
+  }
+
+  void _handleDrawerPartDrop(SparePartType part, Offset globalPos) {
+    final renderObj = _workbenchKey.currentContext?.findRenderObject();
+    if (renderObj is! RenderBox) return;
+    final localPos = renderObj.globalToLocal(globalPos);
+    final size = renderObj.size;
+    if (localPos.dx < 0 || localPos.dy < 0 || localPos.dx > size.width || localPos.dy > size.height) return;
+    if (!_state.caseOpen) {
+      _addToast('Open the cover first!', localPos, const Color(0xFFF59E0B));
+      return;
+    }
+
+    final pt = WorkbenchPainter.toLocal(localPos, size);
+    final level = _state.level;
+
+    void applyToFault({
+      required SparePartType? expected,
+      required int cost,
+      required String toast,
+      required VoidCallback onFix,
+    }) {
+      if (expected == null) {
+        _addToast('Drag the wire directly or use Fix/Snap!', localPos, const Color(0xFF38BDF8));
+        return;
+      }
+      if (expected != part) {
+        _addToast('Needs ${expected.label}, not ${part.label}!', localPos, const Color(0xFFDC2626));
+        return;
+      }
+      if (_state.budget < cost) {
+        _addToast('Not enough budget (\$$cost)!', localPos, const Color(0xFFDC2626));
+        return;
+      }
+      HapticFeedback.mediumImpact();
+      setState(() {
+        _state.budget -= cost;
+        onFix();
+      });
+      _addToast(toast, localPos, const Color(0xFF059669));
+    }
+
+    if (!_state.springFixed && (pt - level.faultPos).distance < 46) {
+      applyToFault(
+        expected: level.faultDrawerPart,
+        cost: 0,
+        toast: level.faultFixToast,
+        onFix: () => _state.springFixed = true,
+      );
+    } else if (level.hasSecondFault && !_state.secondFaultFixed && (pt - level.secondFaultPos!).distance < 44) {
+      applyToFault(
+        expected: level.secondFaultDrawerPart,
+        cost: level.secondFaultCost,
+        toast: level.secondFaultFixToast ?? '${part.label} Fitted!',
+        onFix: () => _state.secondFaultFixed = true,
+      );
+    } else if (level.hasThirdFault && !_state.thirdFaultFixed && (pt - level.thirdFaultPos!).distance < 44) {
+      applyToFault(
+        expected: level.thirdFaultDrawerPart,
+        cost: level.thirdFaultCost,
+        toast: level.thirdFaultFixToast ?? '${part.label} Fitted!',
+        onFix: () => _state.thirdFaultFixed = true,
+      );
     }
   }
 
@@ -275,8 +499,88 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
     }
   }
 
+  void _showLevelSelectSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF201C42),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Select Repair Level (1–11)',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Colors.white),
+              ),
+              const SizedBox(height: 12),
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: repairLevels.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (_, i) {
+                    final lvl = repairLevels[i];
+                    final isCurrent = i == _state.currentLevelIndex;
+                    final earned = _state.levelStars[i];
+                    return ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(
+                          color: isCurrent ? lvl.accentColor : Colors.white12,
+                          width: isCurrent ? 1.8 : 1,
+                        ),
+                      ),
+                      tileColor: isCurrent ? const Color(0xFF2E275D) : const Color(0xFF191636),
+                      leading: CircleAvatar(
+                        backgroundColor: lvl.accentColor.withValues(alpha: 0.2),
+                        child: Text(lvl.customerAvatar, style: const TextStyle(fontSize: 18)),
+                      ),
+                      title: Text(
+                        'LVL ${lvl.number}: ${lvl.deviceName}',
+                        style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 13.5),
+                      ),
+                      subtitle: Text(
+                        '${lvl.tunerLabel} • Target ${lvl.targetHighlight}',
+                        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11.5),
+                      ),
+                      trailing: Text(
+                        earned > 0 ? '${'⭐' * earned}${'☆' * (3 - earned)}' : '☆☆☆',
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        _resetGame(levelIndex: i);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showResultDialog({required bool failed}) {
     final stars = _state.earnedStars;
+    final level = _state.level;
+    if (!failed && stars > _state.levelStars[_state.currentLevelIndex]) {
+      _state.levelStars[_state.currentLevelIndex] = stars;
+    }
     showDialog<void>(
       context: context,
       barrierDismissible: false,
@@ -296,7 +600,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
             Text(
               failed
                   ? 'Breaker Tripped!'
-                  : (stars == 3 ? '3-Star Master Tech!' : 'Radio Restored!'),
+                  : (stars == 3 ? '3-Star Master Tech!' : '${level.deviceName} Restored!'),
               style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white),
               textAlign: TextAlign.center,
             ),
@@ -307,9 +611,9 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
           children: [
             Text(
               failed
-                  ? '3 short-circuit strikes! Snap the loose battery spring before testing power.'
+                  ? '3 short-circuit strikes! Snap the ${level.faultPartName} before testing power.'
                   : (stars == 3
-                      ? 'Clean, zero wasted budget, tuned to 104.5 FM, and reassembled!'
+                      ? 'Clean, zero wasted budget, calibrated to ${level.targetHighlight}, and reassembled!'
                       : 'It works! Replay to hit all 3-Star objectives.'),
               textAlign: TextAlign.center,
               style: const TextStyle(fontSize: 13, color: Color(0xFFCBD5E1)),
@@ -326,13 +630,13 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _checkRow(true, 'Radio powers on & plays (⭐1)'),
+                    _checkRow(true, '${level.deviceName} powers on & works (⭐1)'),
                     const SizedBox(height: 4),
-                    _checkRow(_state.strikes == 0 && _state.budget >= 15, '0 Strikes & Budget ≥ \$15 (⭐2)'),
+                    _checkRow(_state.strikes == 0 && _state.budget >= level.twoStarMinBudget, '0 Strikes & Budget ≥ \$${level.twoStarMinBudget} (⭐2)'),
                     const SizedBox(height: 4),
                     _checkRow(
                       _state.isAllClean && _state.tunedStation && !_state.caseOpen && _state.allScrewsIn,
-                      'Cleaned + 104.5 FM + Reassembled (⭐3)',
+                      'Cleaned + ${level.targetHighlight} + Reassembled (⭐3)',
                     ),
                   ],
                 ),
@@ -341,12 +645,10 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
         ),
         actionsAlignment: MainAxisAlignment.center,
         actions: [
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF289FD4),
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: const Color(0xFFCBD5E1),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
             ),
             onPressed: () {
               Navigator.of(ctx).pop();
@@ -354,6 +656,20 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
             },
             child: const Text('Play Again', style: TextStyle(fontWeight: FontWeight.bold)),
           ),
+          if (!failed && _state.hasNextLevel)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF10B981),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              ),
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _resetGame(levelIndex: _state.currentLevelIndex + 1);
+              },
+              child: const Text('Next Level →', style: TextStyle(fontWeight: FontWeight.bold)),
+            ),
         ],
       ),
     );
@@ -459,12 +775,12 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'AM/FM TUNER',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFE2E8F0)),
+                          Text(
+                            _state.level.tunerLabel,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFE2E8F0)),
                           ),
                           Text(
-                            '${_state.frequency.toStringAsFixed(1)} FM',
+                            _state.level.formatDial(_state.frequency),
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w900,
@@ -480,21 +796,30 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                           thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
                         ),
                         child: Slider(
-                          value: _state.frequency,
-                          min: 96.0,
-                          max: 108.0,
-                          divisions: 24,
+                          value: _state.frequency.clamp(_state.level.minDial, _state.level.maxDial),
+                          min: _state.level.minDial,
+                          max: _state.level.maxDial,
+                          divisions: _state.level.dialDivisions,
                           activeColor: const Color(0xFF34D399),
                           inactiveColor: Colors.white24,
                           onChanged: _onFrequencyChanged,
                         ),
                       ),
-                      const Row(
+                      Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('96.0', style: TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
-                          Text('Target: 104.5', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFFFBBF24))),
-                          Text('108.0', style: TextStyle(fontSize: 10, color: Color(0xFF94A3B8))),
+                          Text(
+                            _state.level.minDial.toStringAsFixed(_state.level.dialDecimals),
+                            style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                          ),
+                          Text(
+                            'Target: ${_state.level.targetHighlight}',
+                            style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFFFBBF24)),
+                          ),
+                          Text(
+                            _state.level.maxDial.toStringAsFixed(_state.level.dialDecimals),
+                            style: const TextStyle(fontSize: 10, color: Color(0xFF94A3B8)),
+                          ),
                         ],
                       ),
                     ],
@@ -512,16 +837,25 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                       GestureDetector(
                         onTapDown: (d) => _handleCanvasTap(d.localPosition, canvasSize),
                         onPanStart: (d) {
+                          if (_tryStartWireDrag(d.localPosition, canvasSize)) return;
                           final tip = d.localPosition + const Offset(0, -34);
                           setState(() => _canvasDragTipPos = tip);
                           _applyToolAt(_state.selectedTool, tip, canvasSize, isDrop: false);
                         },
                         onPanUpdate: (d) {
+                          if (_wireDragStart != null) {
+                            setState(() => _wireDragCurrent = WorkbenchPainter.toLocal(d.localPosition, canvasSize));
+                            return;
+                          }
                           final tip = d.localPosition + const Offset(0, -34);
                           setState(() => _canvasDragTipPos = tip);
                           _applyToolAt(_state.selectedTool, tip, canvasSize, isDrop: false);
                         },
-                        onPanEnd: (_) {
+                        onPanEnd: (d) {
+                          if (_wireDragStart != null) {
+                            _finishWireDrag(d.localPosition);
+                            return;
+                          }
                           if (_canvasDragTipPos != null) {
                             _applyToolAt(_state.selectedTool, _canvasDragTipPos!, canvasSize, isDrop: true);
                           }
@@ -534,6 +868,9 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                           setState(() {
                             _canvasDragTipPos = null;
                             _lastProbedTarget = null;
+                            _wireDragStart = null;
+                            _wireDragCurrent = null;
+                            _wireDragFaultKey = null;
                           });
                         },
                         child: CustomPaint(
@@ -541,6 +878,8 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                           painter: WorkbenchPainter(
                             state: _state,
                             pulseValue: _animController.value,
+                            wireDragStart: _wireDragStart,
+                            wireDragCurrent: _wireDragCurrent,
                           ),
                         ),
                       ),
@@ -561,8 +900,24 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                       // Landscape Floating Overlays
                       if (!isPortrait && _state.selectedTool == ToolType.multimeter)
                         Positioned(top: 8, right: 12, child: meterCard),
-                      if (!isPortrait && _state.poweredOn && _state.springFixed)
+                      if (!isPortrait && _state.poweredOn && _state.allFaultsFixed)
                         Positioned(bottom: 8, right: 12, child: tunerCard),
+
+                      // Right-Edge Side Parts Drawer (when case is open)
+                      if (_state.caseOpen)
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          bottom: 0,
+                          child: Center(
+                            child: _PartsDrawer(
+                              isOpen: _drawerOpen,
+                              onToggle: () => setState(() => _drawerOpen = !_drawerOpen),
+                              onStartDrag: () => setState(() => _drawerOpen = false),
+                              onPartDrop: _handleDrawerPartDrop,
+                            ),
+                          ),
+                        ),
 
                       // Floating Toasts
                       ..._toasts.map(
@@ -596,18 +951,28 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                 stars: stars,
               );
 
-              final levelPill = _Pill3D(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.radio_rounded, size: 14, color: Color(0xFF38BDF8)),
-                    SizedBox(width: 4),
-                    Text(
-                      'LVL 1: RADIO',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.3, color: Colors.white),
+              final levelPill = Flexible(
+                child: GestureDetector(
+                  onTap: _showLevelSelectSheet,
+                  child: _Pill3D(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(_state.level.icon, size: 14, color: _state.level.accentColor),
+                          const SizedBox(width: 4),
+                          Text(
+                            'LVL ${_state.level.number}: ${_state.level.shortTitle}',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.3, color: Colors.white),
+                          ),
+                          const SizedBox(width: 2),
+                          const Icon(Icons.expand_more_rounded, size: 14, color: Color(0xFF94A3B8)),
+                        ],
+                      ),
                     ),
-                  ],
+                  ),
                 ),
               );
 
@@ -666,61 +1031,61 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                 ),
               );
 
-              final powerButton = GestureDetector(
-                onTap: () => _togglePower(Offset.zero),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  width: isPortrait ? double.infinity : null,
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 11),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: _state.poweredOn
-                          ? const [Color(0xFF4ADE80), Color(0xFF059669)]
-                          : const [Color(0xFF49C8F7), Color(0xFF197EC2)],
-                    ),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.45), width: 1.8),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _state.poweredOn ? const Color(0xFF065F46) : const Color(0xFF0E4B75),
-                        offset: const Offset(0, 4),
-                        blurRadius: 0,
+              final powerButton = Tooltip(
+                message: _state.poweredOn ? 'Power: ON' : 'Test Power',
+                child: GestureDetector(
+                  onTap: () => _togglePower(Offset.zero),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: 58,
+                    height: 32,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(18),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: _state.poweredOn
+                            ? const [Color(0xFF4ADE80), Color(0xFF059669)]
+                            : const [Color(0xFF3A3168), Color(0xFF241E46)],
                       ),
-                      const BoxShadow(color: Color(0x44000000), offset: Offset(0, 8), blurRadius: 12),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: isPortrait ? MainAxisSize.max : MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
+                      border: Border.all(
+                        color: _state.poweredOn
+                            ? Colors.white.withValues(alpha: 0.7)
+                            : Colors.white.withValues(alpha: 0.3),
+                        width: 1.6,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: _state.poweredOn
+                              ? const Color(0xFF10B981).withValues(alpha: 0.5)
+                              : const Color(0x44000000),
+                          offset: const Offset(0, 4),
+                          blurRadius: 10,
+                        ),
+                      ],
+                    ),
+                    child: AnimatedAlign(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutBack,
+                      alignment: _state.poweredOn ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: const BoxDecoration(
                           shape: BoxShape.circle,
-                          color: _state.poweredOn ? Colors.white : const Color(0xFFFB7185),
+                          color: Colors.white,
                           boxShadow: [
-                            BoxShadow(
-                              color: (_state.poweredOn ? Colors.white : const Color(0xFFFB7185)).withValues(alpha: 0.9),
-                              blurRadius: 7,
-                            ),
+                            BoxShadow(color: Color(0x33000000), offset: Offset(0, 2), blurRadius: 4),
                           ],
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        _state.poweredOn ? 'Power: ON' : 'Test Power',
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
-                          color: Colors.white,
-                          shadows: [Shadow(color: Colors.black26, offset: Offset(0, 1), blurRadius: 2)],
+                        child: Icon(
+                          Icons.power_settings_new_rounded,
+                          size: 15,
+                          color: _state.poweredOn ? const Color(0xFF059669) : const Color(0xFF475569),
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               );
@@ -781,7 +1146,7 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                             ],
                           ),
                           alignment: Alignment.center,
-                          child: const Text('👵', style: TextStyle(fontSize: 18)),
+                          child: Text(_state.level.customerAvatar, style: const TextStyle(fontSize: 18)),
                         ),
                         const SizedBox(width: 8),
                         Flexible(
@@ -804,15 +1169,15 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                                 BoxShadow(color: Color(0x33000000), offset: Offset(0, 4), blurRadius: 8),
                               ],
                             ),
-                            child: const Text.rich(
+                            child: Text.rich(
                               TextSpan(
                                 children: [
-                                  TextSpan(text: '"Fell behind the radiator! Tune to ', style: TextStyle(color: Color(0xFFE2E8F0))),
-                                  TextSpan(text: '104.5 FM', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFFBBF24))),
-                                  TextSpan(text: '!"', style: TextStyle(color: Color(0xFFE2E8F0))),
+                                  TextSpan(text: _state.level.quotePrefix, style: const TextStyle(color: Color(0xFFE2E8F0))),
+                                  TextSpan(text: _state.level.targetHighlight, style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFFBBF24))),
+                                  TextSpan(text: _state.level.quoteSuffix, style: const TextStyle(color: Color(0xFFE2E8F0))),
                                 ],
                               ),
-                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
                             ),
                           ),
                         ),
@@ -832,154 +1197,135 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
                       child: meterCard,
                     ),
-                  if (isPortrait && _state.poweredOn && _state.springFixed)
+                  if (isPortrait && _state.poweredOn && _state.allFaultsFixed)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
                       child: tunerCard,
                     ),
 
-                  // BOTTOM TOOL DOCK
+                  // BOTTOM FLOATING TOOLS
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        _Pill3D(
-                          radius: 24,
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                          child: isPortrait
-                              ? Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: _ToolButton(
-                                            tool: ToolType.screwdriver,
-                                            emoji: '🪛',
-                                            label: 'Screwdriver',
-                                            bg: const Color(0xFFE0F2FE),
-                                            border: const Color(0xFF38BDF8),
-                                            textColor: const Color(0xFF0C4A6E),
-                                            active: _state.selectedTool == ToolType.screwdriver,
-                                            stacked: true,
-                                            onTap: () => _selectTool(ToolType.screwdriver),
-                                            onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: false),
-                                            onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: true),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: _ToolButton(
-                                            tool: ToolType.brush,
-                                            emoji: '🖌️',
-                                            label: 'Brush',
-                                            bg: const Color(0xFFFEF3C7),
-                                            border: const Color(0xFFFBBF24),
-                                            textColor: const Color(0xFF78350F),
-                                            active: _state.selectedTool == ToolType.brush,
-                                            stacked: true,
-                                            onTap: () => _selectTool(ToolType.brush),
-                                            onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: false),
-                                            onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: true),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: _ToolButton(
-                                            tool: ToolType.multimeter,
-                                            emoji: '📟',
-                                            label: 'Multimeter',
-                                            bg: const Color(0xFFD1FAE5),
-                                            border: const Color(0xFF34D399),
-                                            textColor: const Color(0xFF064E3B),
-                                            active: _state.selectedTool == ToolType.multimeter,
-                                            stacked: true,
-                                            onTap: () => _selectTool(ToolType.multimeter),
-                                            onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: false),
-                                            onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: true),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: _ToolButton(
-                                            tool: ToolType.tweezers,
-                                            emoji: '🔧',
-                                            label: 'Fix / Snap',
-                                            bg: const Color(0xFFFFEDD5),
-                                            border: const Color(0xFFFB923C),
-                                            textColor: const Color(0xFF7C2D12),
-                                            active: _state.selectedTool == ToolType.tweezers,
-                                            stacked: true,
-                                            onTap: () => _selectTool(ToolType.tweezers),
-                                            onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: false),
-                                            onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: true),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 8),
-                                    powerButton,
-                                  ],
-                                )
-                              : Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  alignment: WrapAlignment.center,
-                                  children: [
-                                    _ToolButton(
-                                      tool: ToolType.screwdriver,
-                                      emoji: '🪛',
-                                      label: 'Screwdriver',
-                                      bg: const Color(0xFFE0F2FE),
-                                      border: const Color(0xFF38BDF8),
-                                      textColor: const Color(0xFF0C4A6E),
-                                      active: _state.selectedTool == ToolType.screwdriver,
-                                      onTap: () => _selectTool(ToolType.screwdriver),
-                                      onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: false),
-                                      onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: true),
-                                    ),
-                                    _ToolButton(
-                                      tool: ToolType.brush,
-                                      emoji: '🖌️',
-                                      label: 'Brush',
-                                      bg: const Color(0xFFFEF3C7),
-                                      border: const Color(0xFFFBBF24),
-                                      textColor: const Color(0xFF78350F),
-                                      active: _state.selectedTool == ToolType.brush,
-                                      onTap: () => _selectTool(ToolType.brush),
-                                      onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: false),
-                                      onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: true),
-                                    ),
-                                    _ToolButton(
-                                      tool: ToolType.multimeter,
-                                      emoji: '📟',
-                                      label: 'Multimeter',
-                                      bg: const Color(0xFFD1FAE5),
-                                      border: const Color(0xFF34D399),
-                                      textColor: const Color(0xFF064E3B),
-                                      active: _state.selectedTool == ToolType.multimeter,
-                                      onTap: () => _selectTool(ToolType.multimeter),
-                                      onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: false),
-                                      onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: true),
-                                    ),
-                                    _ToolButton(
-                                      tool: ToolType.tweezers,
-                                      emoji: '🔧',
-                                      label: 'Fix / Snap',
-                                      bg: const Color(0xFFFFEDD5),
-                                      border: const Color(0xFFFB923C),
-                                      textColor: const Color(0xFF7C2D12),
-                                      active: _state.selectedTool == ToolType.tweezers,
-                                      onTap: () => _selectTool(ToolType.tweezers),
-                                      onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: false),
-                                      onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: true),
-                                    ),
-                                    powerButton,
-                                  ],
-                                ),
-                        ),
-                        const SizedBox(height: 5),
+                        isPortrait
+                            ? Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                                children: [
+                                  _ToolButton(
+                                    tool: ToolType.screwdriver,
+                                    emoji: '🪛',
+                                    label: 'Screwdriver',
+                                    bg: const Color(0xFFE0F2FE),
+                                    border: const Color(0xFF38BDF8),
+                                    textColor: const Color(0xFF0C4A6E),
+                                    active: _state.selectedTool == ToolType.screwdriver,
+                                    stacked: true,
+                                    onTap: () => _selectTool(ToolType.screwdriver),
+                                    onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: false),
+                                    onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: true),
+                                  ),
+                                  _ToolButton(
+                                    tool: ToolType.brush,
+                                    emoji: '🖌️',
+                                    label: 'Brush',
+                                    bg: const Color(0xFFFEF3C7),
+                                    border: const Color(0xFFFBBF24),
+                                    textColor: const Color(0xFF78350F),
+                                    active: _state.selectedTool == ToolType.brush,
+                                    stacked: true,
+                                    onTap: () => _selectTool(ToolType.brush),
+                                    onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: false),
+                                    onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: true),
+                                  ),
+                                  _ToolButton(
+                                    tool: ToolType.multimeter,
+                                    emoji: '📟',
+                                    label: 'Multimeter',
+                                    bg: const Color(0xFFD1FAE5),
+                                    border: const Color(0xFF34D399),
+                                    textColor: const Color(0xFF064E3B),
+                                    active: _state.selectedTool == ToolType.multimeter,
+                                    stacked: true,
+                                    onTap: () => _selectTool(ToolType.multimeter),
+                                    onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: false),
+                                    onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: true),
+                                  ),
+                                  _ToolButton(
+                                    tool: ToolType.tweezers,
+                                    emoji: '🔧',
+                                    label: 'Fix / Snap',
+                                    bg: const Color(0xFFFFEDD5),
+                                    border: const Color(0xFFFB923C),
+                                    textColor: const Color(0xFF7C2D12),
+                                    active: _state.selectedTool == ToolType.tweezers,
+                                    stacked: true,
+                                    onTap: () => _selectTool(ToolType.tweezers),
+                                    onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: false),
+                                    onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: true),
+                                  ),
+                                  powerButton,
+                                ],
+                              )
+                            : Wrap(
+                                spacing: 14,
+                                runSpacing: 8,
+                                alignment: WrapAlignment.center,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  _ToolButton(
+                                    tool: ToolType.screwdriver,
+                                    emoji: '🪛',
+                                    label: 'Screwdriver',
+                                    bg: const Color(0xFFE0F2FE),
+                                    border: const Color(0xFF38BDF8),
+                                    textColor: const Color(0xFF0C4A6E),
+                                    active: _state.selectedTool == ToolType.screwdriver,
+                                    onTap: () => _selectTool(ToolType.screwdriver),
+                                    onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: false),
+                                    onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.screwdriver, pos, isDrop: true),
+                                  ),
+                                  _ToolButton(
+                                    tool: ToolType.brush,
+                                    emoji: '🖌️',
+                                    label: 'Brush',
+                                    bg: const Color(0xFFFEF3C7),
+                                    border: const Color(0xFFFBBF24),
+                                    textColor: const Color(0xFF78350F),
+                                    active: _state.selectedTool == ToolType.brush,
+                                    onTap: () => _selectTool(ToolType.brush),
+                                    onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: false),
+                                    onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.brush, pos, isDrop: true),
+                                  ),
+                                  _ToolButton(
+                                    tool: ToolType.multimeter,
+                                    emoji: '📟',
+                                    label: 'Multimeter',
+                                    bg: const Color(0xFFD1FAE5),
+                                    border: const Color(0xFF34D399),
+                                    textColor: const Color(0xFF064E3B),
+                                    active: _state.selectedTool == ToolType.multimeter,
+                                    onTap: () => _selectTool(ToolType.multimeter),
+                                    onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: false),
+                                    onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.multimeter, pos, isDrop: true),
+                                  ),
+                                  _ToolButton(
+                                    tool: ToolType.tweezers,
+                                    emoji: '🔧',
+                                    label: 'Fix / Snap',
+                                    bg: const Color(0xFFFFEDD5),
+                                    border: const Color(0xFFFB923C),
+                                    textColor: const Color(0xFF7C2D12),
+                                    active: _state.selectedTool == ToolType.tweezers,
+                                    onTap: () => _selectTool(ToolType.tweezers),
+                                    onDragUpdate: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: false),
+                                    onDragEnd: (pos) => _handleGlobalToolDrag(ToolType.tweezers, pos, isDrop: true),
+                                  ),
+                                  powerButton,
+                                ],
+                              ),
+                        const SizedBox(height: 6),
                         Text(
                           _state.currentHint,
                           textAlign: TextAlign.center,
@@ -1174,66 +1520,34 @@ class _ToolButton extends StatelessWidget {
   });
 
   Widget _buildButtonBody({bool faded = false}) {
-    final (topGrad, botGrad, lipColor) = switch (tool) {
-      ToolType.screwdriver => (const Color(0xFF4566B8), const Color(0xFF273B7A), const Color(0xFF16234D)),
-      ToolType.brush => (const Color(0xFF7B5394), const Color(0xFF492E63), const Color(0xFF2B193D)),
-      ToolType.multimeter => (const Color(0xFF2A7A88), const Color(0xFF194B57), const Color(0xFF0D2B33)),
-      ToolType.tweezers => (const Color(0xFF8C497B), const Color(0xFF52284D), const Color(0xFF311530)),
-    };
+    final iconSize = stacked ? 44.0 : 38.0;
 
-    return Opacity(
-      opacity: faded ? 0.35 : 1.0,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        transform: Matrix4.translationValues(0, active ? -4 : 0, 0),
-        padding: EdgeInsets.symmetric(horizontal: stacked ? 4 : 12, vertical: stacked ? 7 : 7),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: active ? [topGrad, botGrad] : [const Color(0xFF3A3168), const Color(0xFF241E46)],
-          ),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: active ? border : Colors.white.withValues(alpha: 0.22),
-            width: active ? 2.2 : 1.4,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: active ? lipColor : const Color(0xFF161233),
-              offset: const Offset(0, 4),
-              blurRadius: 0,
-            ),
-            if (active)
-              BoxShadow(color: border.withValues(alpha: 0.45), offset: const Offset(0, 6), blurRadius: 12),
-          ],
-        ),
-        child: stacked
-            ? Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Tool3DIcon(tool: tool, size: 30),
-                  const SizedBox(height: 3),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Colors.white),
+    return Tooltip(
+      message: label,
+      child: Opacity(
+        opacity: faded ? 0.35 : 1.0,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          transform: Matrix4.translationValues(0, active ? -6 : 0, 0),
+          padding: const EdgeInsets.all(6),
+          decoration: active
+              ? BoxDecoration(
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: border.withValues(alpha: 0.45),
+                      blurRadius: 16,
+                      spreadRadius: 1,
                     ),
-                  ),
-                ],
-              )
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Tool3DIcon(tool: tool, size: 22),
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white),
-                  ),
-                ],
-              ),
+                  ],
+                )
+              : null,
+          child: Tool3DIcon(
+            tool: tool,
+            size: iconSize,
+            showTipGlow: active,
+          ),
+        ),
       ),
     );
   }
@@ -1276,6 +1590,134 @@ class _FloatingTool extends StatelessWidget {
       size: 60,
       angle: pointsUp ? 0.0 : -0.35,
       showTipGlow: true,
+    );
+  }
+}
+
+class _PartsDrawer extends StatelessWidget {
+  final bool isOpen;
+  final VoidCallback onToggle;
+  final VoidCallback onStartDrag;
+  final void Function(SparePartType part, Offset globalPos) onPartDrop;
+
+  const _PartsDrawer({
+    required this.isOpen,
+    required this.onToggle,
+    required this.onStartDrag,
+    required this.onPartDrop,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.centerRight,
+      children: [
+        if (!isOpen)
+          GestureDetector(
+            onTap: onToggle,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+              decoration: BoxDecoration(
+                color: const Color(0xFF1E1B3A).withValues(alpha: 0.94),
+                borderRadius: const BorderRadius.horizontal(left: Radius.circular(18)),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 1.4),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x55000000), offset: Offset(-2, 4), blurRadius: 10),
+                ],
+              ),
+              child: const Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('🧰', style: TextStyle(fontSize: 18)),
+                  SizedBox(height: 4),
+                  Icon(Icons.chevron_left_rounded, size: 18, color: Color(0xFF94A3B8)),
+                ],
+              ),
+            ),
+          ),
+        // Keep Draggables mounted with maintainState so onDragEnd always fires after auto-close!
+        Visibility(
+          visible: isOpen,
+          maintainState: true,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E1B3A).withValues(alpha: 0.96),
+              borderRadius: const BorderRadius.horizontal(left: Radius.circular(20)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 1.4),
+              boxShadow: const [
+                BoxShadow(color: Color(0x66000000), offset: Offset(-4, 4), blurRadius: 14),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GestureDetector(
+                  onTap: onToggle,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('🧰', style: TextStyle(fontSize: 14)),
+                      SizedBox(width: 4),
+                      Text(
+                        'PARTS',
+                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.8, color: Color(0xFFE2E8F0)),
+                      ),
+                      SizedBox(width: 2),
+                      Icon(Icons.chevron_right_rounded, size: 16, color: Color(0xFF94A3B8)),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final part in SparePartType.values)
+                  Draggable<SparePartType>(
+                    data: part,
+                    dragAnchorStrategy: pointerDragAnchorStrategy,
+                    onDragStarted: onStartDrag,
+                    onDragEnd: (details) => onPartDrop(part, details.offset + const Offset(24, 24)),
+                    feedback: Material(
+                      color: Colors.transparent,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF28214B),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: part.color, width: 2),
+                          boxShadow: [BoxShadow(color: part.color.withValues(alpha: 0.45), blurRadius: 12)],
+                        ),
+                        child: Icon(part.icon, color: part.color, size: 24),
+                      ),
+                    ),
+                    child: Container(
+                      width: 92,
+                      margin: const EdgeInsets.only(bottom: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2B2552),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: part.color.withValues(alpha: 0.55), width: 1.2),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(part.icon, size: 15, color: part.color),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              part.label,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

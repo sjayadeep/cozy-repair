@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'repair_levels.dart';
 
 enum ToolType { screwdriver, brush, multimeter, tweezers }
 
@@ -52,6 +53,12 @@ class ToastItem {
 }
 
 class RepairGameState {
+  int currentLevelIndex = 0;
+  final List<int> levelStars = List<int>.filled(repairLevels.length, 0);
+
+  RepairLevel get level => repairLevels[currentLevelIndex];
+  bool get hasNextLevel => currentLevelIndex < repairLevels.length - 1;
+
   ToolType selectedTool = ToolType.screwdriver;
   int budget = 20;
   int strikes = 0;
@@ -62,8 +69,12 @@ class RepairGameState {
 
   late List<DustSpot> dustSpots;
   bool springFixed = false;
+  bool secondFaultFixed = true;
+  bool thirdFaultFixed = true;
   bool speakerReplaced = false;
   bool capReplaced = false;
+
+  bool get allFaultsFixed => springFixed && secondFaultFixed && thirdFaultFixed;
 
   bool poweredOn = false;
   double frequency = 98.0;
@@ -96,23 +107,25 @@ class RepairGameState {
     reset();
   }
 
-  void reset() {
+  void reset({int? levelIndex}) {
+    if (levelIndex != null) {
+      currentLevelIndex = levelIndex.clamp(0, repairLevels.length - 1);
+    }
     selectedTool = ToolType.screwdriver;
-    budget = 20;
+    budget = level.startingBudget;
     strikes = 0;
     screwsRemoved = [false, false, false, false];
     caseOpen = false;
     dustSpots = [
-      DustSpot(pos: const Offset(-55, -35), radius: 28),
-      DustSpot(pos: const Offset(40, 20), radius: 30),
-      DustSpot(pos: const Offset(-10, 45), radius: 24),
-      DustSpot(pos: const Offset(75, -30), radius: 26),
+      for (final offset in level.dustOffsets) DustSpot(pos: offset, radius: 28),
     ];
     springFixed = false;
+    secondFaultFixed = !level.hasSecondFault;
+    thirdFaultFixed = !level.hasThirdFault;
     speakerReplaced = false;
     capReplaced = false;
     poweredOn = false;
-    frequency = 98.0;
+    frequency = level.initialDial;
     tunedStation = false;
     completed = false;
     meterValue = '0.0 V';
@@ -128,9 +141,9 @@ class RepairGameState {
   bool get isBreakerTripped => strikes >= maxStrikes;
 
   int get earnedStars {
-    if (!springFixed || !poweredOn) return 0;
+    if (!allFaultsFixed || !poweredOn) return 0;
     int stars = 1;
-    if (strikes == 0 && budget >= 15) stars = 2;
+    if (strikes == 0 && budget >= level.twoStarMinBudget) stars = 2;
     if (stars == 2 && isAllClean && tunedStation && !caseOpen && allScrewsIn) {
       stars = 3;
     }
@@ -140,17 +153,21 @@ class RepairGameState {
   double get repairProgress {
     double p = 0.0;
     final removedCount = screwsRemoved.where((r) => r).length;
-    if (caseOpen || springFixed) {
+    if (caseOpen || allFaultsFixed) {
       p += 0.20;
     } else {
       p += (removedCount / 4.0) * 0.16;
     }
     final avgClean = dustSpots.fold<double>(0.0, (sum, d) => sum + d.cleanProgress) / dustSpots.length;
     p += avgClean * 0.20;
-    if (springFixed) p += 0.25;
-    if (poweredOn && springFixed) p += 0.10;
+    final totalFaults = 1 + (level.hasSecondFault ? 1 : 0) + (level.hasThirdFault ? 1 : 0);
+    final fixedFaults = (springFixed ? 1 : 0) +
+        (level.hasSecondFault && secondFaultFixed ? 1 : 0) +
+        (level.hasThirdFault && thirdFaultFixed ? 1 : 0);
+    p += (fixedFaults / totalFaults) * 0.25;
+    if (poweredOn && allFaultsFixed) p += 0.10;
     if (tunedStation) p += 0.10;
-    if (springFixed && !caseOpen) {
+    if (allFaultsFixed && !caseOpen) {
       final tightened = screwsRemoved.where((r) => !r).length;
       p += (tightened / 4.0) * 0.15;
     }
@@ -158,18 +175,24 @@ class RepairGameState {
   }
 
   String get currentHint {
-    if (!caseOpen && !springFixed) {
-      return 'Use the Screwdriver to remove the 4 brass screws and open the radio.';
-    } else if (caseOpen && !springFixed) {
-      return 'Scrub dust with Brush, probe with Multimeter (\$0), and snap the loose spring with Fix / Snap!';
-    } else if (springFixed && !poweredOn) {
-      return 'Tap Test Power to check your repair, then tune to 104.5 FM!';
+    final device = level.deviceName.toLowerCase();
+    if (!caseOpen && !allFaultsFixed) {
+      return 'Use the Screwdriver to remove the 4 brass screws and open the $device.';
+    } else if (caseOpen && !allFaultsFixed) {
+      if (!springFixed) {
+        return 'Scrub dust with Brush, probe with Multimeter (\$0), and fix ${level.faultPartName}!';
+      } else if (!secondFaultFixed) {
+        return 'Almost there! Probe & fix ${level.secondFaultName} too!';
+      }
+      return 'Final fault: probe & fix ${level.thirdFaultName}!';
+    } else if (allFaultsFixed && !poweredOn) {
+      return 'Tap the Power switch to test your repair, then set ${level.tunerLabel} to ${level.targetHighlight}!';
     } else if (poweredOn && !tunedStation) {
-      return 'Slide the AM/FM Tuner to Grandma\'s station (104.5 FM)!';
+      return 'Slide ${level.tunerLabel} to ${level.targetHighlight}!';
     } else if (tunedStation && (caseOpen || !allScrewsIn)) {
       return 'Almost 3⭐! Close the cover & tighten all 4 screws to finish!';
     }
-    return 'Radio restored!';
+    return '${level.deviceName} restored!';
   }
 
   void spawnDustParticles(Offset center) {

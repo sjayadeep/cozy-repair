@@ -1,6 +1,8 @@
 import 'dart:ui' show Size;
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cozy_repair/main.dart';
+import 'package:cozy_repair/models/repair_levels.dart';
 import 'package:cozy_repair/models/repair_state.dart';
 
 void main() {
@@ -9,14 +11,14 @@ void main() {
 
     expect(find.text('LVL 1: RADIO'), findsOneWidget);
     expect(find.text('\$20'), findsOneWidget);
-    expect(find.text('Screwdriver'), findsOneWidget);
-    expect(find.text('Brush'), findsOneWidget);
-    expect(find.text('Multimeter'), findsOneWidget);
-    expect(find.text('Fix / Snap'), findsOneWidget);
-    expect(find.text('Test Power'), findsOneWidget);
+    expect(find.byTooltip('Screwdriver'), findsOneWidget);
+    expect(find.byTooltip('Brush'), findsOneWidget);
+    expect(find.byTooltip('Multimeter'), findsOneWidget);
+    expect(find.byTooltip('Fix / Snap'), findsOneWidget);
+    expect(find.byIcon(Icons.power_settings_new_rounded), findsOneWidget);
 
-    // Tapping Test Power before fixing spring should trip 1 strike
-    await tester.tap(find.text('Test Power'));
+    // Tapping power switch before fixing spring should trip 1 strike
+    await tester.tap(find.byIcon(Icons.power_settings_new_rounded));
     await tester.pump();
     expect(find.text('⚡ SHORT! Loose spring!'), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1200));
@@ -29,8 +31,8 @@ void main() {
 
     await tester.pumpWidget(const CozyRepairApp());
     expect(find.text('LVL 1: RADIO'), findsOneWidget);
-    expect(find.text('Test Power'), findsOneWidget);
-    expect(find.text('Screwdriver'), findsOneWidget);
+    expect(find.byIcon(Icons.power_settings_new_rounded), findsOneWidget);
+    expect(find.byTooltip('Screwdriver'), findsOneWidget);
   });
 
   test('RepairGameState calculates 1, 2, and 3 stars accurately', () {
@@ -55,5 +57,17 @@ void main() {
     s.caseOpen = false;
     s.screwsRemoved = [false, false, false, false];
     expect(s.earnedStars, 3);
+  });
+
+  test('All 11 repair levels are configured and load cleanly', () {
+    expect(repairLevels.length, 11);
+    final s = RepairGameState();
+    for (var i = 0; i < repairLevels.length; i++) {
+      s.reset(levelIndex: i);
+      expect(s.level.number, i + 1);
+      expect(s.budget, s.level.startingBudget);
+      expect(s.dustSpots.length, s.level.dustOffsets.length);
+      expect(s.level.isDialLocked(s.level.targetDial), isTrue);
+    }
   });
 }
