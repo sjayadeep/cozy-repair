@@ -512,12 +512,12 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                       GestureDetector(
                         onTapDown: (d) => _handleCanvasTap(d.localPosition, canvasSize),
                         onPanStart: (d) {
-                          final tip = d.localPosition + const Offset(0, -28);
+                          final tip = d.localPosition + const Offset(0, -34);
                           setState(() => _canvasDragTipPos = tip);
                           _applyToolAt(_state.selectedTool, tip, canvasSize, isDrop: false);
                         },
                         onPanUpdate: (d) {
-                          final tip = d.localPosition + const Offset(0, -28);
+                          final tip = d.localPosition + const Offset(0, -34);
                           setState(() => _canvasDragTipPos = tip);
                           _applyToolAt(_state.selectedTool, tip, canvasSize, isDrop: false);
                         },
@@ -548,8 +548,11 @@ class _RepairScreenState extends State<RepairScreen> with SingleTickerProviderSt
                       // Floating Active Tool when dragging on canvas
                       if (_canvasDragTipPos != null)
                         Positioned(
-                          left: _canvasDragTipPos!.dx - 26,
-                          top: _canvasDragTipPos!.dy - 50,
+                          left: _canvasDragTipPos!.dx - 30,
+                          top: _canvasDragTipPos!.dy -
+                              ((_state.selectedTool == ToolType.screwdriver || _state.selectedTool == ToolType.brush)
+                                  ? 4
+                                  : 56),
                           child: IgnorePointer(
                             child: _FloatingTool(tool: _state.selectedTool),
                           ),
@@ -1093,16 +1096,17 @@ class _ToolButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pointsUp = tool == ToolType.screwdriver || tool == ToolType.brush;
     return Draggable<ToolType>(
       data: tool,
       dragAnchorStrategy: pointerDragAnchorStrategy,
       onDragStarted: onTap,
-      onDragUpdate: (details) => onDragUpdate(details.globalPosition + const Offset(0, -28)),
-      onDragEnd: (details) => onDragEnd(details.offset + const Offset(30, 54)),
+      onDragUpdate: (details) => onDragUpdate(details.globalPosition + const Offset(0, -34)),
+      onDragEnd: (details) => onDragEnd(details.offset + (pointsUp ? const Offset(30, 4) : const Offset(30, 56))),
       feedback: Material(
         color: Colors.transparent,
         child: Transform.translate(
-          offset: const Offset(-30, -82),
+          offset: pointsUp ? const Offset(-30, -38) : const Offset(-30, -90),
           child: _FloatingTool(tool: tool),
         ),
       ),
@@ -1122,10 +1126,11 @@ class _FloatingTool extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final pointsUp = tool == ToolType.screwdriver || tool == ToolType.brush;
     return Tool3DIcon(
       tool: tool,
       size: 60,
-      angle: -0.35,
+      angle: pointsUp ? 0.0 : -0.35,
       showTipGlow: true,
     );
   }

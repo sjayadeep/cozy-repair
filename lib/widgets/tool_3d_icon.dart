@@ -51,7 +51,8 @@ class _Tool3DPainter extends CustomPainter {
     }
 
     if (showTipGlow) {
-      final tip = Offset(w * 0.5, h * 0.94);
+      final pointsUp = tool == ToolType.screwdriver || tool == ToolType.brush;
+      final tip = Offset(w * 0.5, pointsUp ? h * 0.06 : h * 0.94);
       final glowColor = switch (tool) {
         ToolType.screwdriver => const Color(0xFF38BDF8),
         ToolType.brush => const Color(0xFFFBBF24),
@@ -78,16 +79,16 @@ class _Tool3DPainter extends CustomPainter {
   }
 
   void _paintScrewdriver(Canvas canvas, double w, double h) {
-    // Drop shadow
+    // Drop shadow (handle at bottom)
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.34, h * 0.10, w * 0.34, h * 0.44), Radius.circular(w * 0.14)),
+      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.34, h * 0.55, w * 0.34, h * 0.42), Radius.circular(w * 0.14)),
       Paint()
         ..color = Colors.black.withValues(alpha: 0.35)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
 
-    // Metallic Shaft
-    final shaftRect = Rect.fromLTWH(w * 0.45, h * 0.48, w * 0.10, h * 0.38);
+    // Metallic Shaft (top half)
+    final shaftRect = Rect.fromLTWH(w * 0.45, h * 0.14, w * 0.10, h * 0.38);
     canvas.drawRect(
       shaftRect,
       Paint()
@@ -96,18 +97,18 @@ class _Tool3DPainter extends CustomPainter {
         ).createShader(shaftRect),
     );
 
-    // Flathead Tip
+    // Flathead Tip (pointing UP)
     final tipPath = Path()
-      ..moveTo(w * 0.43, h * 0.85)
-      ..lineTo(w * 0.57, h * 0.85)
-      ..lineTo(w * 0.53, h * 0.95)
-      ..lineTo(w * 0.47, h * 0.95)
+      ..moveTo(w * 0.47, h * 0.05)
+      ..lineTo(w * 0.53, h * 0.05)
+      ..lineTo(w * 0.57, h * 0.15)
+      ..lineTo(w * 0.43, h * 0.15)
       ..close();
     canvas.drawPath(tipPath, Paint()..color = const Color(0xFFCBD5E1));
 
     // Collar
     final collarRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w * 0.38, h * 0.45, w * 0.24, h * 0.08),
+      Rect.fromLTWH(w * 0.38, h * 0.47, w * 0.24, h * 0.08),
       Radius.circular(w * 0.04),
     );
     canvas.drawRRect(
@@ -118,9 +119,9 @@ class _Tool3DPainter extends CustomPainter {
         ).createShader(collarRect.outerRect),
     );
 
-    // 3D Glossy Cyan-Blue Handle
+    // 3D Glossy Cyan-Blue Handle (bottom)
     final handleRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w * 0.32, h * 0.06, w * 0.36, h * 0.41),
+      Rect.fromLTWH(w * 0.32, h * 0.53, w * 0.36, h * 0.41),
       Radius.circular(w * 0.16),
     );
     canvas.drawRRect(
@@ -136,7 +137,7 @@ class _Tool3DPainter extends CustomPainter {
     // Specular highlight stripe
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(w * 0.38, h * 0.11, w * 0.08, h * 0.28),
+        Rect.fromLTWH(w * 0.38, h * 0.58, w * 0.08, h * 0.28),
         Radius.circular(w * 0.04),
       ),
       Paint()..color = Colors.white.withValues(alpha: 0.45),
@@ -144,29 +145,29 @@ class _Tool3DPainter extends CustomPainter {
   }
 
   void _paintBrush(Canvas canvas, double w, double h) {
-    // Shadow
+    // Shadow (handle at bottom)
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.36, h * 0.08, w * 0.28, h * 0.48), Radius.circular(w * 0.12)),
+      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.36, h * 0.54, w * 0.28, h * 0.42), Radius.circular(w * 0.12)),
       Paint()
         ..color = Colors.black.withValues(alpha: 0.35)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4),
     );
 
-    // 3D Bristles (bottom)
+    // 3D Bristles (pointing UP)
     final bristlePath = Path()
-      ..moveTo(w * 0.28, h * 0.56)
-      ..lineTo(w * 0.72, h * 0.56)
-      ..lineTo(w * 0.78, h * 0.91)
-      ..quadraticBezierTo(w * 0.50, h * 0.96, w * 0.22, h * 0.91)
+      ..moveTo(w * 0.22, h * 0.09)
+      ..quadraticBezierTo(w * 0.50, h * 0.04, w * 0.78, h * 0.09)
+      ..lineTo(w * 0.72, h * 0.44)
+      ..lineTo(w * 0.28, h * 0.44)
       ..close();
     canvas.drawPath(
       bristlePath,
       Paint()
-        ..shader = LinearGradient(
+        ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [const Color(0xFFFDE68A), const Color(0xFFF59E0B), const Color(0xFFD97706)],
-        ).createShader(Rect.fromLTWH(w * 0.22, h * 0.56, w * 0.56, h * 0.40)),
+          colors: [Color(0xFFFDE68A), Color(0xFFF59E0B), Color(0xFFD97706)],
+        ).createShader(Rect.fromLTWH(w * 0.22, h * 0.04, w * 0.56, h * 0.40)),
     );
 
     // Bristle grooves
@@ -174,12 +175,12 @@ class _Tool3DPainter extends CustomPainter {
       ..color = const Color(0xFF92400E).withValues(alpha: 0.35)
       ..strokeWidth = 1.4;
     for (final xFrac in [0.36, 0.50, 0.64]) {
-      canvas.drawLine(Offset(w * xFrac, h * 0.62), Offset(w * xFrac, h * 0.90), groovePaint);
+      canvas.drawLine(Offset(w * xFrac, h * 0.10), Offset(w * xFrac, h * 0.38), groovePaint);
     }
 
     // Metallic Ferrule
     final ferruleRect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(w * 0.28, h * 0.46, w * 0.44, h * 0.12),
+      Rect.fromLTWH(w * 0.28, h * 0.42, w * 0.44, h * 0.12),
       Radius.circular(w * 0.03),
     );
     canvas.drawRRect(
@@ -190,12 +191,12 @@ class _Tool3DPainter extends CustomPainter {
         ).createShader(ferruleRect.outerRect),
     );
 
-    // 3D Warm Amber-Gold Handle
+    // 3D Warm Amber-Gold Handle (bottom)
     final handlePath = Path()
-      ..moveTo(w * 0.40, h * 0.06)
-      ..quadraticBezierTo(w * 0.50, h * 0.02, w * 0.60, h * 0.06)
-      ..lineTo(w * 0.66, h * 0.46)
-      ..lineTo(w * 0.34, h * 0.46)
+      ..moveTo(w * 0.34, h * 0.54)
+      ..lineTo(w * 0.66, h * 0.54)
+      ..lineTo(w * 0.60, h * 0.94)
+      ..quadraticBezierTo(w * 0.50, h * 0.98, w * 0.40, h * 0.94)
       ..close();
     canvas.drawPath(
       handlePath,
@@ -204,11 +205,11 @@ class _Tool3DPainter extends CustomPainter {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [Color(0xFFFCD34D), Color(0xFFF59E0B), Color(0xFFB45309)],
-        ).createShader(Rect.fromLTWH(w * 0.34, h * 0.04, w * 0.32, h * 0.42)),
+        ).createShader(Rect.fromLTWH(w * 0.34, h * 0.54, w * 0.32, h * 0.42)),
     );
     // Highlight
     canvas.drawRRect(
-      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.41, h * 0.10, w * 0.06, h * 0.30), Radius.circular(w * 0.03)),
+      RRect.fromRectAndRadius(Rect.fromLTWH(w * 0.41, h * 0.58, w * 0.06, h * 0.30), Radius.circular(w * 0.03)),
       Paint()..color = Colors.white.withValues(alpha: 0.42),
     );
   }
